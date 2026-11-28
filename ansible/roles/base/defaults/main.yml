@@ -1,0 +1,16 @@
+---
+# Proxy de saída da rede restrita (apt e downloads). Vazio = acesso direto.
+base_proxy: "{{ rede_restrita_proxy | default('') }}"
+# CA da organização (no lab, a CA gerada pela role ca_lab): Harbor e serviços internos.
+base_ca_origem: "{{ lab_pki_dir }}/ca.crt"
+base_ca_destino: /usr/local/share/ca-certificates/desafio-lab-ca.crt
+
+# Pré-requisitos do kube-router (CNI padrão do k0s), persistidos para sobreviver a reboot.
+base_modulos:
+  - overlay
+  - br_netfilter
+base_sysctl:
+  net.ipv4.ip_forward: "1"
+  net.bridge.bridge-nf-call-iptables: "1"
+  net.bridge.bridge-nf-call-ip6tables: "1"
+base_sysctl_arquivo: /etc/sysctl.d/90-k0s.conf

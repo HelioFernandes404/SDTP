@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Pré-requisitos do nó (proxy, CA, módulos, sysctl, swap off)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+dependencies: []
