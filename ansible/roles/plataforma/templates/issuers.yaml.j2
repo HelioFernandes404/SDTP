@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+# Sem ACME (domínio .local): selfSigned emite a CA da plataforma; o ClusterIssuer "ca-plataforma"
+# emite os certificados dos apps (Certificate explícito no chart). Em produção: issuer da CA interna.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: autoassinado
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ca-plataforma
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: Desafio Plataforma CA
+  secretName: ca-plataforma
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: autoassinado
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ca-plataforma
+spec:
+  ca:
+    secretName: ca-plataforma

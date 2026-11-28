@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+# Store do External Secrets apontando para o cofre simulado (OpenBao dev). Em produção: o cofre real
+# da organização, com auth por Kubernetes/AppRole em vez de token.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-token
+  namespace: external-secrets
+type: Opaque
+stringData:
+  token: "{{ plataforma_openbao_token }}"
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: openbao
+spec:
+  provider:
+    vault:
+      server: http://openbao.{{ plataforma_openbao_namespace }}.svc:8200
+      path: secret
+      version: v2
+      auth:
+        tokenSecretRef:
+          name: openbao-token
+          namespace: external-secrets
+          key: token

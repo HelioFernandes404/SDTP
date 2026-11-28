@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Plataforma do cluster via manifest deployer do k0s (issuers, cofre, volume, namespace com quota)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []
