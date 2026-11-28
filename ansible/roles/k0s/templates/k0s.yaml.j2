@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+# Mudou este arquivo? O k0s só relê no restart (handler "Reiniciar k0s").
+apiVersion: k0s.k0sproject.io/v1beta1
+kind: ClusterConfig
+metadata:
+  name: k0s
+spec:
+  api:
+    address: {{ ansible_host }}
+    sans:
+      - {{ ansible_host }}
+  network:
+    provider: kuberouter
+    podCIDR: 10.244.0.0/16
+    serviceCIDR: 10.96.0.0/12
+{% if k0s_helm_charts | length > 0 %}
+  extensions:
+    helm:
+      repositories:
+{% for repo in k0s_helm_repositorios %}
+        - name: {{ repo.nome }}
+          url: {{ repo.url }}
+          insecure: false
+{% endfor %}
+      charts:
+{% for chart in k0s_helm_charts %}
+        - name: {{ chart.nome }}
+          chartname: {{ chart.chart }}
+          version: "{{ chart.versao }}"
+          namespace: {{ chart.namespace }}
+          order: {{ chart.ordem }}
+          timeout: 10m
+{% if chart.values is defined %}
+          values: |
+            {{ chart.values | to_nice_yaml(indent=2) | indent(12) }}
+{% endif %}
+{% endfor %}
+{% endif %}

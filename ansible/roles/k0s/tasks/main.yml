@@ -1,0 +1,24 @@
+---
+- name: Baixar o binário do k0s (sha256 fixo; versão diferente = baixa de novo)
+  ansible.builtin.get_url:
+    url: "{{ k0s_url }}"
+    dest: "{{ k0s_binario }}"
+    checksum: "sha256:{{ k0s_sha256 }}"
+    mode: "0755"
+  environment:
+    https_proxy: "{{ k0s_proxy }}"
+  notify: Reiniciar k0s
+
+- name: Criar /etc/k0s
+  ansible.builtin.file:
+    path: /etc/k0s
+    state: directory
+    mode: "0755"
+
+- name: Instalar o controller
+  ansible.builtin.include_tasks: controller.yml
+  when: k0s_papel == 'controller'
+
+- name: Instalar o worker
+  ansible.builtin.include_tasks: worker.yml
+  when: k0s_papel == 'worker'

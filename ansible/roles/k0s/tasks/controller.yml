@@ -1,0 +1,46 @@
+---
+- name: Gravar a configuração do cluster
+  ansible.builtin.template:
+    src: k0s.yaml.j2
+    dest: "{{ k0s_config }}"
+    # 0600: os values dos charts podem ter segredo (ex.: token do cofre do lab).
+    mode: "0600"
+  notify: Reiniciar k0s
+
+- name: Registrar o serviço do controller
+  ansible.builtin.command: "{{ k0s_binario }} install controller --config {{ k0s_config }}"
+  args:
+    creates: /etc/systemd/system/k0scontroller.service
+
+- name: Criar o drop-in do serviço
+  ansible.builtin.file:
+    path: /etc/systemd/system/k0scontroller.service.d
+    state: directory
+    mode: "0755"
+  when: k0s_proxy | length > 0
+
+- name: Passar o proxy ao controller (charts da plataforma)
+  ansible.builtin.template:
+    src: proxy.conf.j2
+    dest: /etc/systemd/system/k0scontroller.service.d/http-proxy.conf
+    mode: "0644"
+  when: k0s_proxy | length > 0
+  notify: Reiniciar k0s
+
+- name: Aplicar mudanças pendentes antes de subir o serviço
+  ansible.builtin.meta: flush_handlers
+
+- name: Manter o controller rodando
+  ansible.builtin.systemd_service:
+    name: k0scontroller
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Esperar a API responder
+  ansible.builtin.command: "{{ k0s_binario }} kubectl get --raw=/readyz"
+  register: k0s_api
+  until: k0s_api.rc == 0 and k0s_api.stdout == 'ok'
+  retries: 30
+  delay: 5
+  changed_when: false

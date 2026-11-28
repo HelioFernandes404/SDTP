@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+# {{ item.key }} → projeto proxy-cache "{{ item.value.projeto }}" do Harbor da rede restrita.
+# override_path: o containerd chama <harbor>/v2/{{ item.value.projeto }}/<imagem>/... em vez de /v2/<imagem>.
+server = "{{ item.value.server }}"
+
+[host."https://{{ k0s_mirror_harbor }}/v2/{{ item.value.projeto }}"]
+  capabilities = ["pull", "resolve"]
+  override_path = true
+  ca = "{{ k0s_ca_arquivo }}"

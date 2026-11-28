@@ -1,0 +1,36 @@
+---
+# Binário oficial com versão e sha256 fixos. get_url compara o sha256 do arquivo instalado:
+# versão diferente (drift ou upgrade) = baixa de novo e reinicia o serviço.
+k0s_versao: v1.36.6+k0s.0
+k0s_sha256: 60bac39d4ed8292adb8576a55866389cde4700f9be7d152587e15f8aa67c12fc
+# Rede restrita: URL trocável por um mirror interno de artefatos (Nexus/Artifactory).
+k0s_url: "https://github.com/k0sproject/k0s/releases/download/{{ k0s_versao | urlencode }}/k0s-{{ k0s_versao }}-amd64"
+k0s_binario: /usr/local/bin/k0s
+k0s_proxy: "{{ rede_restrita_proxy | default('') }}"
+# Quem não usa o proxy: rede do lab, redes do cluster, nomes internos.
+k0s_no_proxy: localhost,127.0.0.1,192.168.150.0/24,10.244.0.0/16,10.96.0.0/12,.svc,.cluster.local,.desafio.local
+
+k0s_papel: "{{ 'controller' if inventory_hostname in groups['controllers'] else 'worker' }}"
+k0s_controller: "{{ groups['controllers'] | first }}"
+k0s_config: /etc/k0s/k0s.yaml
+
+# Rede isolada não tem rota padrão: o kubelet não descobre o próprio IP sozinho (nó fica sem
+# InternalIP e o kube-router entra em CrashLoop). O IP vai explícito.
+k0s_worker_args: "--kubelet-extra-args=--node-ip={{ ansible_host }}"
+
+# Token de join: criado sob demanda, curto, só quando há worker pendente.
+k0s_token_validade: 1h
+k0s_token_arquivo: /etc/k0s/join.token
+
+# Mirror de imagens (Harbor da VM de saída): registry público → projeto proxy-cache.
+k0s_mirror_harbor: "{{ rede_restrita_harbor | default('') }}"
+k0s_mirror_registries:
+  docker.io: { projeto: dockerhub, server: "https://registry-1.docker.io" }
+  ghcr.io: { projeto: ghcr, server: "https://ghcr.io" }
+  quay.io: { projeto: quay, server: "https://quay.io" }
+  registry.k8s.io: { projeto: k8s, server: "https://registry.k8s.io" }
+k0s_ca_arquivo: /usr/local/share/ca-certificates/desafio-lab-ca.crt
+
+# Plataforma via extensions.helm do k0s (declarada no inventário, por cluster). Ver role plataforma.
+k0s_helm_repositorios: []
+k0s_helm_charts: []
