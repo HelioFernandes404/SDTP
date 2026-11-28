@@ -80,10 +80,18 @@ ansible-resto:  ## depois do canário verificado: os demais workers (controllers
 ansible-plataforma:  ## issuers, cofre, local-path e namespace do app com quota (charts: k0s.yaml)
 	$(ANSIBLE_PLAYBOOK) playbooks/plataforma.yml
 
-ansible-idempotencia:  ## roda tudo de novo e FALHA se alguma task mudar algo (changed > 0)
+# bash + pipefail só neste alvo: sem isso o código de saída seria o do awk, e um playbook que falha
+# (failed/unreachable, ou parado antes do recap) passaria como "idempotente".
+ansible-idempotencia: SHELL := /bin/bash
+ansible-idempotencia: .SHELLFLAGS := -o pipefail -c
+ansible-idempotencia:  ## roda tudo de novo e FALHA se o playbook falhar ou se alguma task mudar algo
 	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml \
-	  | awk '{ print } / changed=/ { split($$0, a, "changed="); split(a[2], b, " "); if (b[1] > 0) mudou = 1 } \
-	         END { if (mudou) { print "ERRO: não idempotente (changed > 0 acima)"; exit 1 } else print "idempotente: changed=0 em todos os hosts" }'
+	  | awk '{ print } \
+	         / changed=/ { recap = 1; for (i = 1; i <= NF; i++) { split($$i, kv, "="); \
+	           if ((kv[1] == "changed" || kv[1] == "failed" || kv[1] == "unreachable") && kv[2] > 0) ruim = 1 } } \
+	         END { if (!recap) { print "ERRO: o playbook não chegou ao PLAY RECAP"; exit 1 } \
+	               if (ruim) { print "ERRO: changed, failed ou unreachable > 0 acima"; exit 1 } \
+	               print "idempotente: changed=0, failed=0, unreachable=0 em todos os hosts" }'
 
 # Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
 # As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas, como as da organização.
