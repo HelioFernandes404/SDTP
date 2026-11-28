@@ -1,0 +1,11 @@
+---
+# O sshd usa o PRIMEIRO valor que lê, e o Include de sshd_config.d fica no topo do sshd_config:
+# um drop-in "00-" vence qualquer outro (inclusive o 01-lab-baseline-inseguro.conf do lab).
+ssh_dropin_arquivo: /etc/ssh/sshd_config.d/00-endurecimento.conf
+ssh_opcoes:
+  PasswordAuthentication: "no"
+  KbdInteractiveAuthentication: "no"
+  PermitRootLogin: "no"
+  PubkeyAuthentication: "yes"
+  # VERBOSE registra o fingerprint da chave usada em cada login (quem entrou).
+  LogLevel: VERBOSE

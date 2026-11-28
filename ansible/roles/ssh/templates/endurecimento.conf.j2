@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+# "00-" de propósito: o sshd fica com o primeiro valor lido, então este arquivo vence os demais.
+{% for opcao, valor in ssh_opcoes.items() %}
+{{ opcao }} {{ valor }}
+{% endfor %}

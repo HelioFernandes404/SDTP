@@ -1,0 +1,23 @@
+---
+# Contêiner Ubuntu 24.04: testa a role e a idempotência (converge 2x) sem VM. Roda no CI a cada PR.
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_PROJECT_DIRECTORY}/../../requirements.yml
+driver:
+  name: docker
+platforms:
+  - name: noble
+    image: ubuntu:24.04
+    pre_build_image: true
+    command: sleep infinity
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..
+  inventory:
+    host_vars:
+      noble:
+        ansible_user: root
+verifier:
+  name: ansible

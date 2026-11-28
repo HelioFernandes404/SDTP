@@ -1,0 +1,27 @@
+---
+- name: Gravar o drop-in de endurecimento do sshd
+  ansible.builtin.template:
+    src: endurecimento.conf.j2
+    dest: "{{ ssh_dropin_arquivo }}"
+    owner: root
+    group: root
+    mode: "0644"
+    # Sintaxe do arquivo novo antes de colocá-lo no lugar; o conjunto é validado no handler.
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Recarregar sshd
+
+- name: Conferir os valores efetivos do sshd
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ssh_efetivo
+  changed_when: false
+
+- name: Exigir que o efetivo bata com o desejado (pega drop-in alheio que vença o nosso)
+  ansible.builtin.assert:
+    that:
+      # sshd -T escreve a chave em minúsculas e alguns valores em maiúsculas (loglevel VERBOSE).
+      - ((item.key ~ ' ' ~ item.value) | lower) in (ssh_efetivo.stdout | lower).splitlines()
+    fail_msg: "sshd efetivo não tem '{{ item.key }} {{ item.value }}'. Outro arquivo está vencendo o {{ ssh_dropin_arquivo }}."
+    quiet: true
+  loop: "{{ ssh_opcoes | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
