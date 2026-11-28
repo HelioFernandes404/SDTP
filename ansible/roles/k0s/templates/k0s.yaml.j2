@@ -30,9 +30,9 @@ spec:
           namespace: {{ chart.namespace }}
           order: {{ chart.ordem }}
           timeout: 10m
-{% if chart.values is defined %}
+{% if chart.valores is defined %}
           values: |
-            {{ chart.values | to_nice_yaml(indent=2) | indent(12) }}
+            {{ chart.valores | to_nice_yaml(indent=2) | indent(12) }}
 {% endif %}
 {% endfor %}
 {% endif %}
