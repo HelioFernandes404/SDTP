@@ -14,4 +14,6 @@ dev = [
     "yamllint>=1.35",
     "molecule>=25",
     "molecule-plugins[docker]>=23",
+    # community.crypto (CA do lab) roda no controlador do Ansible e precisa da biblioteca.
+    "cryptography>=44",
 ]

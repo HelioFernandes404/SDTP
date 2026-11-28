@@ -1,0 +1,9 @@
+---
+# CA própria do lab (rede restrita não fala com CA pública). Fica fora do git, ao lado das chaves SSH.
+# Em produção: CA interna da organização (ou cert-manager com issuer interno).
+ca_lab_dir: "{{ lab_pki_dir }}"
+ca_lab_nome: Desafio Lab CA
+ca_lab_validade_ca: +3650d
+ca_lab_validade_certificado: +365d
+# Certificados de serviço emitidos pela CA: {nome, sans}
+ca_lab_certificados: []

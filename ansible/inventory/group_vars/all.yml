@@ -4,7 +4,9 @@
 #   (vira -e acesso_usuario=bootstrap -e acesso_chave=id_ed25519; não usar -e ansible_user,
 #   que venceria até o play que testa o login novo como deployer).
 usuario_deployer_nome: deployer
-lab_ssh_dir: "{{ inventory_dir }}/../../bootstrap/.ssh"
+# Artefatos locais do lab (fora do git), relativos aos playbooks (ansible/playbooks/).
+lab_ssh_dir: "{{ playbook_dir }}/../../bootstrap/.ssh"
+lab_pki_dir: "{{ playbook_dir }}/../../bootstrap/.pki"
 acesso_usuario: "{{ usuario_deployer_nome }}"
 acesso_chave: deployer_ed25519
 ansible_user: "{{ acesso_usuario }}"
@@ -26,3 +28,7 @@ usuario_deployer_contas_removidas:
 usuario_deployer_sudoers_removidos:
   - /etc/sudoers.d/90-cloud-init-users
 usuario_deployer_grupo_sudo: ops
+
+# --- rede restrita: a VM de saída é o único caminho para fora (proxy) e o mirror de imagens.
+rede_restrita_proxy: http://192.168.150.5:3128
+rede_restrita_harbor: desafio-saida.desafio.local

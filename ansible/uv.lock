@@ -425,6 +425,7 @@ source = { virtual = "." }
 dev = [
     { name = "ansible-core" },
     { name = "ansible-lint" },
+    { name = "cryptography" },
     { name = "molecule" },
     { name = "molecule-plugins", extra = ["docker"] },
     { name = "yamllint" },
@@ -436,6 +437,7 @@ dev = [
 dev = [
     { name = "ansible-core", specifier = ">=2.19,<2.21" },
     { name = "ansible-lint", specifier = ">=25" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "molecule", specifier = ">=25" },
     { name = "molecule-plugins", extras = ["docker"], specifier = ">=23" },
     { name = "yamllint", specifier = ">=1.35" },
