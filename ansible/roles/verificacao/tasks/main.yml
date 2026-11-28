@@ -71,6 +71,9 @@
         {{ verificacao_k0s_binario }} kubectl get node {{ ansible_facts.hostname | default(inventory_hostname) }}
         -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
       delegate_to: "{{ verificacao_k0s_controller }}"
+      vars:
+        ansible_user: "{{ verificacao_k0s_controller_usuario }}"
+        ansible_ssh_private_key_file: "{{ verificacao_k0s_controller_chave }}"
       register: verificacao_no
       changed_when: false
       failed_when: verificacao_no.stdout != 'True'
@@ -83,6 +86,9 @@
         --field-selector spec.nodeName={{ ansible_facts.hostname | default(inventory_hostname) }}
         -o 'custom-columns=NOME:.metadata.name,PRONTO:.status.containerStatuses[*].ready'
       delegate_to: "{{ verificacao_k0s_controller }}"
+      vars:
+        ansible_user: "{{ verificacao_k0s_controller_usuario }}"
+        ansible_ssh_private_key_file: "{{ verificacao_k0s_controller_chave }}"
       register: verificacao_pods
       changed_when: false
       until: verificacao_pods.stdout_lines | length > 0 and (verificacao_pods.stdout_lines | select('search', 'false|<none>') | list | length == 0)

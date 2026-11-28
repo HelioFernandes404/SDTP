@@ -10,7 +10,7 @@
 - name: Testar o acesso novo como deployer antes de endurecer o SSH
   vars:
     ansible_user: "{{ usuario_deployer_nome }}"
-    ansible_ssh_private_key_file: "{{ lab_ssh_dir }}/deployer_ed25519"
+    ansible_ssh_private_key_file: "{{ deployer_chave }}"
   # Outro usuário = outra conexão SSH (o ControlPath do Ansible inclui o usuário): testa o login de verdade.
   block:
     - name: Conferir login e sudo do deployer

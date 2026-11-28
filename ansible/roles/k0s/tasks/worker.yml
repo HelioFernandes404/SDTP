@@ -40,6 +40,9 @@
     - name: Criar o token de join no controller
       ansible.builtin.command: "{{ k0s_binario }} token create --role=worker --expiry={{ k0s_token_validade }}"
       delegate_to: "{{ k0s_controller }}"
+      vars:
+        ansible_user: "{{ k0s_controller_usuario }}"
+        ansible_ssh_private_key_file: "{{ k0s_controller_chave }}"
       register: k0s_token
       changed_when: true
       no_log: true
@@ -99,6 +102,9 @@
     {{ k0s_binario }} kubectl get node {{ ansible_facts.hostname }}
     -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
   delegate_to: "{{ k0s_controller }}"
+  vars:
+    ansible_user: "{{ k0s_controller_usuario }}"
+    ansible_ssh_private_key_file: "{{ k0s_controller_chave }}"
   register: k0s_no
   until: k0s_no.stdout == 'True'
   retries: 60

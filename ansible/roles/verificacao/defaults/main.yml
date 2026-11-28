@@ -6,3 +6,8 @@ verificacao_k0s_papel: "{{ 'controller' if inventory_hostname in groups['control
 verificacao_k0s_controller: "{{ groups['controllers'] | first }}"
 # Rede restrita: um nó do cluster NÃO pode sair direto para a internet.
 verificacao_url_externa: https://github.com
+
+# Tarefas delegadas ao controller conectam sempre como deployer: no primeiro acesso de um nó novo
+# (-e acesso_usuario=bootstrap) o controller já está preparado e não tem mais o usuário de entrega.
+verificacao_k0s_controller_usuario: "{{ usuario_deployer_nome }}"
+verificacao_k0s_controller_chave: "{{ deployer_chave }}"

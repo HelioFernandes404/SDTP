@@ -7,6 +7,7 @@ usuario_deployer_nome: deployer
 # Artefatos locais do lab (fora do git), relativos aos playbooks (ansible/playbooks/).
 lab_ssh_dir: "{{ playbook_dir }}/../../bootstrap/.ssh"
 lab_pki_dir: "{{ playbook_dir }}/../../bootstrap/.pki"
+deployer_chave: "{{ lab_ssh_dir }}/deployer_ed25519"
 acesso_usuario: "{{ usuario_deployer_nome }}"
 acesso_chave: deployer_ed25519
 ansible_user: "{{ acesso_usuario }}"

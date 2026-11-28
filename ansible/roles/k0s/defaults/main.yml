@@ -34,3 +34,8 @@ k0s_ca_arquivo: /usr/local/share/ca-certificates/desafio-lab-ca.crt
 # Plataforma via extensions.helm do k0s (declarada no inventário, por cluster). Ver role plataforma.
 k0s_helm_repositorios: []
 k0s_helm_charts: []
+
+# Tarefas delegadas ao controller conectam sempre como deployer: no primeiro acesso de um nó novo
+# (-e acesso_usuario=bootstrap) o controller já está preparado e não tem mais o usuário de entrega.
+k0s_controller_usuario: "{{ usuario_deployer_nome }}"
+k0s_controller_chave: "{{ deployer_chave }}"
