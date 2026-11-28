@@ -4,6 +4,7 @@
 plataforma_manifestos: /var/lib/k0s/manifests
 plataforma_k0s: /usr/local/bin/k0s
 plataforma_proxy: "{{ rede_restrita_proxy | default('') }}"
+plataforma_no_proxy: "{{ rede_restrita_no_proxy | default('localhost,127.0.0.1') }}"
 
 # Provisioner de volume (o k0s não traz StorageClass). Manifest oficial com versão e sha256 fixos.
 plataforma_local_path_versao: v0.0.37

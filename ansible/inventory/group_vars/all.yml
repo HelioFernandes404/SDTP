@@ -34,4 +34,6 @@ usuario_deployer_grupo_sudo: ops
 
 # --- rede restrita: a VM de saída é o único caminho para fora (proxy) e o mirror de imagens.
 rede_restrita_proxy: http://192.168.150.5:3128
+# Quem NÃO passa pelo proxy: rede do lab, redes do cluster e nomes internos (ex.: um mirror de artefatos).
+rede_restrita_no_proxy: localhost,127.0.0.1,192.168.150.0/24,10.244.0.0/16,10.96.0.0/12,.svc,.cluster.local,.desafio.local
 rede_restrita_harbor: desafio-saida.desafio.local

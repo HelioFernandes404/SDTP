@@ -21,6 +21,7 @@
     mode: "0600"
   environment:
     https_proxy: "{{ plataforma_proxy }}"
+    no_proxy: "{{ plataforma_no_proxy }}"
 
 - name: Criar o namespace do app com quota e LimitRange
   ansible.builtin.template:
@@ -70,19 +71,45 @@
   delay: 10
   changed_when: false
 
+# Token e segredo entram pelo stdin do kubectl exec (read no sh do pod): nunca aparecem no ps do
+# controller nem nos argumentos do exec registrados pela API.
 - name: Ler o segredo do app no cofre
-  ansible.builtin.command: >-
-    {{ plataforma_k0s }} kubectl -n {{ plataforma_openbao_namespace }} exec openbao-0 --
-    env BAO_TOKEN={{ plataforma_openbao_token }} bao kv get -field=api_token {{ plataforma_segredo_caminho }}
+  ansible.builtin.command:
+    argv:
+      - "{{ plataforma_k0s }}"
+      - kubectl
+      - -n
+      - "{{ plataforma_openbao_namespace }}"
+      - exec
+      - -i
+      - openbao-0
+      - --
+      - sh
+      - -c
+      - read -r BAO_TOKEN && export BAO_TOKEN && bao kv get -field=api_token {{ plataforma_segredo_caminho }}
+    stdin: "{{ plataforma_openbao_token }}"
   register: plataforma_segredo
   changed_when: false
   failed_when: false
   no_log: true
 
 - name: Gravar o segredo do app no cofre
-  ansible.builtin.command: >-
-    {{ plataforma_k0s }} kubectl -n {{ plataforma_openbao_namespace }} exec openbao-0 --
-    env BAO_TOKEN={{ plataforma_openbao_token }} bao kv put {{ plataforma_segredo_caminho }} api_token={{ plataforma_contador_api_token }}
+  ansible.builtin.command:
+    argv:
+      - "{{ plataforma_k0s }}"
+      - kubectl
+      - -n
+      - "{{ plataforma_openbao_namespace }}"
+      - exec
+      - -i
+      - openbao-0
+      - --
+      - sh
+      - -c
+      - >-
+        read -r BAO_TOKEN && read -r valor && export BAO_TOKEN &&
+        printf '%s' "$valor" | bao kv put {{ plataforma_segredo_caminho }} api_token=-
+    stdin: "{{ plataforma_openbao_token }}\n{{ plataforma_contador_api_token }}"
   when: plataforma_segredo.stdout != plataforma_contador_api_token
   changed_when: true
   no_log: true
