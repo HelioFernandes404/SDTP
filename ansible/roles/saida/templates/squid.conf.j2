@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# Proxy de saída da rede restrita: só a rede do lab, só domínios liberados, sem cache
+# (o cache de imagens é o Harbor). Tudo fora da lista é negado e fica no access.log.
+http_port {{ saida_squid_endereco }}:{{ saida_squid_porta }}
+
+acl lab src {{ saida_squid_rede_permitida }}
+acl SSL_ports port 443
+acl Safe_ports port 80 443
+acl CONNECT method CONNECT
+{% for dominio in saida_squid_dominios_liberados %}
+acl liberados dstdomain {{ dominio }}
+{% endfor %}
+
+http_access deny !Safe_ports
+http_access deny CONNECT !SSL_ports
+http_access allow lab liberados
+http_access deny all
+
+cache deny all
+access_log daemon:/var/log/squid/access.log squid
+coredump_dir /var/spool/squid

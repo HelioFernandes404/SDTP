@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: VM de saída da rede restrita (squid com allowlist + Harbor como mirror de imagens)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

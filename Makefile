@@ -13,7 +13,7 @@ VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
 .PHONY: image image-push image-test image-scan lint deploy release \
-        ansible-deps ansible-lint ansible-molecule ansible-canario ansible-verificar ansible-resto
+        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -66,6 +66,9 @@ ansible-lint:  ## syntax-check + ansible-lint (profile production) + yamllint
 ansible-molecule:  ## testa as roles que podem trancar alguém fora (contêiner, sem VM)
 	cd ansible/roles/usuario_deployer && uv run molecule test
 	cd ansible/roles/ssh && uv run molecule test
+
+ansible-saida:  ## VM de saída da rede restrita (squid + Harbor); antes dos nós
+	$(ANSIBLE_PLAYBOOK) playbooks/saida.yml $(ANSIBLE_ACESSO)
 
 ansible-canario:  ## 1º passo: controller(s) + o nó canário
 	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'controllers,canario' $(ANSIBLE_ACESSO)

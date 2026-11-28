@@ -1,0 +1,6 @@
+---
+# Segredos do Harbor: gerados no primeiro uso e guardados em bootstrap/.pki (fora do git).
+# Em produção: Ansible Vault ou o cofre da organização.
+saida_harbor_admin_senha: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/harbor-admin.senha', chars=['ascii_letters', 'digits'], length=24) }}"
+saida_harbor_db_senha: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/harbor-db.senha', chars=['ascii_letters', 'digits'], length=24) }}"
+saida_harbor_hostname: "{{ rede_restrita_harbor }}"
