@@ -54,6 +54,19 @@
 - name: Revogar contas e regras de sudo
   when: ansible_user not in usuario_deployer_contas_removidas
   block:
+    - name: Ler as contas existentes
+      ansible.builtin.getent:
+        database: passwd
+
+    # Sessão que sobrou (ControlPersist do SSH, systemd --user) faz o userdel falhar com
+    # "user is currently used by process". Revogar = encerrar o que a conta ainda roda.
+    - name: Encerrar as sessões das contas revogadas
+      ansible.builtin.shell: |
+        loginctl terminate-user {{ item | quote }} 2>/dev/null || true
+        pkill -KILL -u {{ item | quote }} || true
+      loop: "{{ usuario_deployer_contas_removidas | select('in', ansible_facts.getent_passwd) | list }}"
+      changed_when: true
+
     - name: Remover contas revogadas
       ansible.builtin.user:
         name: "{{ item }}"
