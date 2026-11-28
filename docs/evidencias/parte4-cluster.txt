@@ -1,0 +1,30 @@
+# nós e pods (k0s kubectl)
+NAME         STATUS   ROLES    AGE     VERSION       INTERNAL-IP      EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+desafio-w1   Ready    <none>   6m49s   v1.36.6+k0s   192.168.150.21   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
+desafio-w2   Ready    <none>   4m3s    v1.36.6+k0s   192.168.150.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
+
+NAMESPACE            NAME                                                READY   STATUS    RESTARTS   AGE
+cert-manager         cert-manager-55bb6b47cf-5qddm                       1/1     Running   0          7m18s
+cert-manager         cert-manager-cainjector-7c84589448-dq527            1/1     Running   0          7m18s
+cert-manager         cert-manager-webhook-7949787cd9-65dcp               1/1     Running   0          7m18s
+external-secrets     external-secrets-86d6ff5b8c-fvpfv                   1/1     Running   0          7m17s
+external-secrets     external-secrets-cert-controller-56c6d7984f-t5p7t   1/1     Running   0          7m17s
+external-secrets     external-secrets-webhook-85b48984b9-mdfs8           1/1     Running   0          7m17s
+kube-system          coredns-7c5b856895-6mc4m                            1/1     Running   0          3m57s
+kube-system          coredns-7c5b856895-cf6jq                            1/1     Running   0          3m57s
+kube-system          konnectivity-agent-5x56c                            1/1     Running   0          4m3s
+kube-system          konnectivity-agent-fcjts                            1/1     Running   0          6m49s
+kube-system          kube-proxy-6dll6                                    1/1     Running   0          6m49s
+kube-system          kube-proxy-nd87j                                    1/1     Running   0          4m3s
+kube-system          kube-router-cjjrq                                   1/1     Running   0          6m49s
+kube-system          kube-router-djqkf                                   1/1     Running   0          4m3s
+kube-system          metrics-server-5749cd655b-jnmd8                     1/1     Running   0          7m17s
+local-path-storage   local-path-provisioner-54745b98cf-c2ppf             1/1     Running   0          2m55s
+openbao              openbao-0                                           1/1     Running   0          7m20s
+reloader             reloader-reloader-5568cf78f5-qpfg6                  1/1     Running   0          7m20s
+traefik              traefik-9bdnt                                       1/1     Running   0          6m23s
+traefik              traefik-ch2h6                                       1/1     Running   0          3m51s
+
+NAME         CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+desafio-w1   165m         8%       818Mi           43%         
+desafio-w2   47m          2%       676Mi           36%         

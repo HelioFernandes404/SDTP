@@ -1,0 +1,9 @@
+# w1: sem saída direta; proxy só para a allowlist
+direto https://github.com: 000
+falhou (sem rota para fora)
+proxy https://github.com (liberado): 200
+proxy https://www.google.com (fora da lista): 000
+negado pelo squid
+
+# squid access.log (TCP_DENIED = fora da allowlist)
+1795902211.777      0 192.168.150.21 TCP_DENIED/403 3403 CONNECT www.google.com:443 - HIER_NONE/- text/html
