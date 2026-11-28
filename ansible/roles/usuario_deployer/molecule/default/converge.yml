@@ -12,5 +12,12 @@
       - bootstrap
     usuario_deployer_sudoers_removidos:
       - /etc/sudoers.d/90-cloud-init-users
-  roles:
-    - role: usuario_deployer
+  tasks:
+    - name: Criar contas, chaves e sudo
+      ansible.builtin.include_role:
+        name: usuario_deployer
+
+    - name: Revogar o usuário de entrega
+      ansible.builtin.include_role:
+        name: usuario_deployer
+        tasks_from: revogar

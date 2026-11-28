@@ -8,6 +8,6 @@ verificacao_k0s_controller: "{{ groups['controllers'] | first }}"
 verificacao_url_externa: https://github.com
 
 # Tarefas delegadas ao controller conectam sempre como deployer: no primeiro acesso de um nó novo
-# (-e acesso_usuario=bootstrap) o controller já está preparado e não tem mais o usuário de entrega.
+# (conectado com o usuário de entrega) o controller já está preparado e não tem mais esse usuário.
 verificacao_k0s_controller_usuario: "{{ usuario_deployer_nome }}"
 verificacao_k0s_controller_chave: "{{ deployer_chave }}"

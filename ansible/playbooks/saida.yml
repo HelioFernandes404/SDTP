@@ -1,10 +1,14 @@
 ---
 # VM de saída da rede restrita: acesso seguro + squid (allowlist) + Harbor (mirror de imagens).
-#   make ansible-saida            (primeiro acesso: USUARIO=bootstrap)
+#   make ansible-saida   (servidor novo ou já preparado: a conexão é detectada sozinha)
 - name: Proxy e mirror da rede restrita
   hosts: saida
   become: true
+  gather_facts: false
   tasks:
+    - name: Escolher a conexão (deployer ou usuário de entrega)
+      ansible.builtin.import_tasks: tarefas/conexao.yml
+
     - name: Acesso seguro
       ansible.builtin.import_tasks: tarefas/acesso.yml
 

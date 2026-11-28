@@ -1,8 +1,9 @@
 ---
-# Acesso seguro, nesta ordem, para nunca trancar a automação para fora:
-#   1. cria deployer + contas nominais (senha/root ainda liberados, se for o caso);
-#   2. NOVA conexão como deployer: ping + sudo. Falhou? para aqui, nada foi endurecido;
-#   3. endurece o sshd.
+# Acesso seguro, numa passada só e nesta ordem, para nunca trancar a automação para fora:
+#   1. cria deployer + contas nominais (conectado como deployer ou, em nó novo, como o usuário de entrega);
+#   2. NOVA conexão como deployer: login + sudo. Falhou? para aqui, nada foi endurecido nem removido;
+#   3. passa a conectar como deployer;
+#   4. endurece o sshd e remove o usuário de entrega (já não é a conexão atual).
 - name: Criar a conta de automação e as contas nominais
   ansible.builtin.include_role:
     name: usuario_deployer
@@ -19,6 +20,16 @@
       changed_when: false
       failed_when: acesso_id.stdout != '0'
 
+- name: Daqui em diante, conectar como deployer
+  ansible.builtin.set_fact:
+    ansible_user: "{{ usuario_deployer_nome }}"
+    ansible_ssh_private_key_file: "{{ deployer_chave }}"
+
 - name: Endurecer o SSH (sem senha, sem root)
   ansible.builtin.include_role:
     name: ssh
+
+- name: Revogar o usuário de entrega e contas removidas
+  ansible.builtin.include_role:
+    name: usuario_deployer
+    tasks_from: revogar

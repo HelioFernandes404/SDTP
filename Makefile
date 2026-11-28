@@ -49,11 +49,9 @@ release:  ## cria e envia a tag vX.Y.Z calculada pelo cog (só da develop, com c
 
 # ---------------------------------------------------------------- Parte 4: Ansible (ansible/)
 # Fluxo com dezenas de nós: ansible-canario → ansible-verificar → ansible-resto.
-# Primeiro acesso a servidor recém-entregue (ainda sem o deployer): USUARIO=bootstrap.
+# Servidor recém-entregue ou já preparado, tanto faz: cada host detecta com quem conectar (deployer ou
+# usuário de entrega) e fica pronto numa passada só. Frota mista funciona.
 ANSIBLE_PLAYBOOK = cd ansible && uv run ansible-playbook
-ifeq ($(USUARIO),bootstrap)
-ANSIBLE_ACESSO = -e acesso_usuario=bootstrap -e acesso_chave=id_ed25519
-endif
 LIMITE ?= canario
 
 ansible-deps:  ## Ansible e linters com versão travada (uv.lock) + coleções
@@ -68,16 +66,16 @@ ansible-molecule:  ## testa as roles que podem trancar alguém fora (contêiner,
 	cd ansible/roles/ssh && uv run molecule test
 
 ansible-saida:  ## VM de saída da rede restrita (squid + Harbor); antes dos nós
-	$(ANSIBLE_PLAYBOOK) playbooks/saida.yml $(ANSIBLE_ACESSO)
+	$(ANSIBLE_PLAYBOOK) playbooks/saida.yml
 
 ansible-canario:  ## 1º passo: controller(s) + o nó canário
-	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'controllers,canario' $(ANSIBLE_ACESSO)
+	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'controllers,canario'
 
 ansible-verificar:  ## checagem só leitura (LIMITE=canario por padrão; LIMITE=cluster para todos)
 	$(ANSIBLE_PLAYBOOK) playbooks/verificar.yml --limit '$(LIMITE)'
 
 ansible-resto:  ## depois do canário verificado: os demais workers (controllers já foram no canário), em lotes
-	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'workers:!canario' $(ANSIBLE_ACESSO)
+	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'workers:!canario'
 
 ansible-plataforma:  ## issuers, cofre, local-path e namespace do app com quota (charts: k0s.yaml)
 	$(ANSIBLE_PLAYBOOK) playbooks/plataforma.yml
@@ -88,17 +86,13 @@ ansible-idempotencia:  ## roda tudo de novo e FALHA se alguma task mudar algo (c
 	         END { if (mudou) { print "ERRO: não idempotente (changed > 0 acima)"; exit 1 } else print "idempotente: changed=0 em todos os hosts" }'
 
 # Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
-# Cada servidor novo é preparado em duas passadas: a 1ª como o usuário de entrega (bootstrap), a 2ª como
-# deployer (remove o bootstrap). As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas.
+# As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas, como as da organização.
 lab-do-zero:  ## APAGA as VMs do lab e refaz tudo do zero (~30 min)
 	$(MAKE) -C bootstrap destroy
 	$(MAKE) -C bootstrap up
-	$(MAKE) ansible-saida USUARIO=bootstrap
 	$(MAKE) ansible-saida
-	$(MAKE) ansible-canario USUARIO=bootstrap
 	$(MAKE) ansible-canario
 	$(MAKE) ansible-verificar
-	$(MAKE) ansible-resto USUARIO=bootstrap
 	$(MAKE) ansible-resto
 	$(MAKE) ansible-plataforma
 	$(MAKE) ansible-verificar LIMITE=cluster

@@ -43,39 +43,3 @@
     group: root
     mode: "0440"
     validate: /usr/sbin/visudo -cf %s
-
-# Nunca remove a conta da conexão atual: no primeiro acesso (como bootstrap) a remoção fica para a
-# próxima execução, que já entra como deployer.
-- name: Avisar que a revogação ficou para a próxima execução
-  ansible.builtin.debug:
-    msg: "Conectado como '{{ ansible_user }}', que está na lista de revogação: rode de novo como {{ usuario_deployer_nome }} para removê-la."
-  when: ansible_user in usuario_deployer_contas_removidas
-
-- name: Revogar contas e regras de sudo
-  when: ansible_user not in usuario_deployer_contas_removidas
-  block:
-    - name: Ler as contas existentes
-      ansible.builtin.getent:
-        database: passwd
-
-    # Sessão que sobrou (ControlPersist do SSH, systemd --user) faz o userdel falhar com
-    # "user is currently used by process". Revogar = encerrar o que a conta ainda roda.
-    - name: Encerrar as sessões das contas revogadas
-      ansible.builtin.shell: |
-        loginctl terminate-user {{ item | quote }} 2>/dev/null || true
-        pkill -KILL -u {{ item | quote }} || true
-      loop: "{{ usuario_deployer_contas_removidas | select('in', ansible_facts.getent_passwd) | list }}"
-      changed_when: true
-
-    - name: Remover contas revogadas
-      ansible.builtin.user:
-        name: "{{ item }}"
-        state: absent
-        remove: true
-      loop: "{{ usuario_deployer_contas_removidas }}"
-
-    - name: Remover regras de sudo das contas revogadas
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop: "{{ usuario_deployer_sudoers_removidos }}"

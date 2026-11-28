@@ -26,15 +26,12 @@
   changed_when: false
   failed_when: verificacao_ssh_metodos_esperados not in verificacao_login_senha.stderr
 
-# No primeiro acesso (conectado como o usuário de entrega) ele ainda tem sudo: a remoção é na 2ª passada,
-# que já entra como deployer. A checagem vale a partir daí (2ª passada e make ansible-verificar).
 - name: Conferir que só as contas declaradas têm sudo sem senha
   ansible.builtin.command: grep -rhE '^[^#].*NOPASSWD' /etc/sudoers /etc/sudoers.d
   become: true
   register: verificacao_sudoers
   changed_when: false
   failed_when: verificacao_sudoers.stdout_lines | reject('match', '^%' ~ usuario_deployer_grupo_sudo ~ ' ') | list | length > 0
-  when: ansible_user == usuario_deployer_nome
 
 - name: Verificar o nó do cluster
   when: inventory_hostname in groups['cluster']

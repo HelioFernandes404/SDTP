@@ -1,0 +1,19 @@
+---
+# Primeira coisa de cada play (com gather_facts: false): escolhe, host a host, com quem conectar.
+#   nó já preparado → deployer (padrão do inventário)
+#   nó recém-entregue (deployer ainda não existe) → usuário de entrega
+# Numa frota mista (2 nós novos num cluster de 48) cada host decide sozinho, numa passada só.
+# Se o deployer existe mas a chave quebrou, cai no usuário de entrega, que já foi removido: falha alto.
+- name: Tentar conectar como deployer
+  ansible.builtin.ping:
+  ignore_unreachable: true
+  register: conexao_deployer
+
+- name: Nó recém-entregue, conectar com o usuário de entrega
+  ansible.builtin.set_fact:
+    ansible_user: "{{ usuario_entrega }}"
+    ansible_ssh_private_key_file: "{{ usuario_entrega_chave }}"
+  when: conexao_deployer.unreachable | default(false)
+
+- name: Ler os facts do nó
+  ansible.builtin.setup:
