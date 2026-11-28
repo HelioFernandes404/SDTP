@@ -1,0 +1,6 @@
+# Homologação: mesma stack, só muda o que identifica o ambiente.
+env:
+  APP_MESSAGE: "Contador em homologação"
+
+ingress:
+  host: contador.homologacao.exemplo.local

@@ -1,0 +1,3 @@
+# Produção = a base (a stack original). Arquivo existe para o deploy e o ArgoCD acharem o ambiente;
+# diferença de produção entra aqui.
+{}
