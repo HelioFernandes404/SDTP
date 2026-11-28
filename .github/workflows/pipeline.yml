@@ -61,6 +61,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2   # helm 4 (--rollback-on-failure) e kubectl do mise.toml
       - name: Deploy
         env:
           AMBIENTE: homologacao
@@ -82,6 +83,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2   # helm 4 (--rollback-on-failure) e kubectl do mise.toml
       - name: Deploy
         env:
           AMBIENTE: producao
