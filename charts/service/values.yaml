@@ -1,0 +1,96 @@
+# Padrões da plataforma para TODOS os serviços (D19: seguro por padrão).
+# O values de cada serviço (services/<svc>/values.yaml) só escreve o que é dele; desligar uma proteção
+# daqui exige escrever isso no values do serviço, e aparece no review.
+# Contrato das chaves: values.schema.json (chave desconhecida ou obrigatória ausente = helm falha).
+
+nameOverride: ""   # vazio: os recursos usam o nome da release (helm upgrade --install contador → "contador")
+
+image:
+  repository: ""   # obrigatório (o deploy passa o do pipeline)
+  tag: ""          # obrigatório (o deploy passa a tag do pipeline)
+  pullPolicy: IfNotPresent
+
+replicas: 1
+# Equivalente ao update_config do Swarm (parallelism 1, order start-first): sobe 1 novo antes de tirar 1 velho.
+strategy:
+  maxSurge: 1
+  maxUnavailable: 0
+# Rollout parado além disso = Deployment "Progressing=False": é o alarme para rollout que não passou pelo
+# helm (ex.: disparado pelo Reloader), que não volta sozinho.
+progressDeadlineSeconds: 120
+
+port: 8080
+env: {}   # NOME: valor (sempre string)
+
+# Sem token da API do Kubernetes no pod: o app não usa a API, e o token montado seria uma credencial de graça
+# para quem invadir o contêiner.
+automountServiceAccountToken: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources: {}   # obrigatório no serviço (requests + limits.memory): o scheduler agenda por requests
+
+probes: {}      # obrigatório no serviço: readiness e liveness (startup opcional), no formato do Kubernetes
+
+# Desligamento: o kubelet espera antes do SIGTERM para o Ingress tirar o pod da lista (sem 502 no rollout).
+shutdown:
+  preStopSleepSeconds: 5
+  terminationGracePeriodSeconds: 30
+
+# Os blocos abaixo NÃO têm "enabled" padrão de propósito: cada serviço declara true/false (schema exige),
+# então o values do serviço sozinho diz tudo o que ele usa.
+persistence:
+  accessMode: ReadWriteOnce
+  storageClass: local-path
+  mountPath: /data
+  size: 1Gi
+  keepOnUninstall: true   # helm uninstall não apaga os dados
+
+externalSecret:
+  # Store da plataforma (Ansible/k0s): trocar o cofre muda a store, não o serviço.
+  secretStore:
+    kind: ClusterSecretStore
+    name: openbao
+  refreshInterval: 1h
+  mountPath: /run/secrets   # mesmo caminho dos secrets do Swarm: o entrypoint da imagem não muda
+  data: []                  # [{ file, key, property }]: arquivo no pod ← chave/propriedade no cofre
+  reloadOnChange: true      # Reloader: Secret mudou → rollout (o app lê o token só no start)
+
+ingress:
+  className: traefik
+  annotations:
+    # Equivalente aos labels do Traefik na stack (entrypoints=websecure, tls=true).
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+  host: ""
+  path: /
+  tls:
+    issuer:
+      kind: ClusterIssuer
+      name: platform-ca
+    duration: 2160h      # 90 dias
+    renewBefore: 360h    # renova 15 dias antes
+
+networkPolicy:
+  # Só o Ingress controller fala com o pod (equivale à rede traefik-public da stack).
+  allowFrom:
+    - namespace: traefik
+      podLabels:
+        app.kubernetes.io/name: traefik
+
+# Onde os pods rodam (vários nós): repassados como estão para o pod.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+podAnnotations: {}
+podLabels: {}

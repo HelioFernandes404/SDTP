@@ -1,0 +1,9 @@
+apiVersion: v2
+name: service
+description: Chart genérico para serviços HTTP migrados do Swarm (um values por serviço, nenhum template novo)
+type: application
+# Versão do CHART, independente da versão de cada app (D17). Mudou algo em charts/service/ → sobe aqui
+# (SemVer: quebra de values = major). O CI falha se o chart mudar sem subir a versão; a tag chart-vX.Y.Z
+# é o que o ArgoCD fixa por serviço.
+version: 0.1.0
+kubeVersion: ">=1.30.0-0"   # lifecycle.preStop.sleep (D13)
