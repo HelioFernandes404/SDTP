@@ -1,0 +1,24 @@
+---
+# Acesso seguro, nesta ordem, para nunca trancar a automação para fora:
+#   1. cria deployer + contas nominais (senha/root ainda liberados, se for o caso);
+#   2. NOVA conexão como deployer: ping + sudo. Falhou? para aqui, nada foi endurecido;
+#   3. endurece o sshd.
+- name: Criar a conta de automação e as contas nominais
+  ansible.builtin.include_role:
+    name: usuario_deployer
+
+- name: Testar o acesso novo como deployer antes de endurecer o SSH
+  vars:
+    ansible_user: "{{ usuario_deployer_nome }}"
+    ansible_ssh_private_key_file: "{{ lab_ssh_dir }}/deployer_ed25519"
+  # Outro usuário = outra conexão SSH (o ControlPath do Ansible inclui o usuário): testa o login de verdade.
+  block:
+    - name: Conferir login e sudo do deployer
+      ansible.builtin.command: id -u
+      register: acesso_id
+      changed_when: false
+      failed_when: acesso_id.stdout != '0'
+
+- name: Endurecer o SSH (sem senha, sem root)
+  ansible.builtin.include_role:
+    name: ssh

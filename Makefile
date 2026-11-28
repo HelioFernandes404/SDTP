@@ -13,7 +13,7 @@ VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
 .PHONY: image image-push image-test image-scan lint deploy release \
-        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto
+        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto ansible-plataforma ansible-idempotencia
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -78,3 +78,11 @@ ansible-verificar:  ## checagem só leitura (LIMITE=canario por padrão; LIMITE=
 
 ansible-resto:  ## depois do canário verificado: os demais workers (controllers já foram no canário), em lotes
 	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'workers:!canario' $(ANSIBLE_ACESSO)
+
+ansible-plataforma:  ## issuers, cofre, local-path e namespace do app com quota (charts: k0s.yaml)
+	$(ANSIBLE_PLAYBOOK) playbooks/plataforma.yml
+
+ansible-idempotencia:  ## roda tudo de novo e FALHA se alguma task mudar algo (changed > 0)
+	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml | tee /dev/stderr \
+	  | awk '/ changed=/ { split($$0, a, "changed="); split(a[2], b, " "); if (b[1] > 0) mudou = 1 } \
+	         END { if (mudou) { print "ERRO: não idempotente (changed > 0 acima)"; exit 1 } else print "idempotente: changed=0 em todos os hosts" }'

@@ -1,15 +1,13 @@
 ---
 # VM de saída da rede restrita: acesso seguro + squid (allowlist) + Harbor (mirror de imagens).
 #   make ansible-saida            (primeiro acesso: USUARIO=bootstrap)
-- name: Acesso seguro à VM de saída
-  ansible.builtin.import_playbook: acesso.yml
-  vars:
-    acesso_alvo: saida
-
 - name: Proxy e mirror da rede restrita
   hosts: saida
   become: true
-  pre_tasks:
+  tasks:
+    - name: Acesso seguro
+      ansible.builtin.import_tasks: tarefas/acesso.yml
+
     # A chave da CA nunca sai do controlador do Ansible.
     - name: Gerar a CA do lab e o certificado do Harbor (no controlador do Ansible)
       ansible.builtin.include_role:
@@ -25,5 +23,7 @@
               - "DNS:{{ saida_harbor_hostname }}"
               - "IP:{{ ansible_host }}"
       run_once: true
-  roles:
-    - role: saida
+
+    - name: Configurar squid e Harbor
+      ansible.builtin.include_role:
+        name: saida

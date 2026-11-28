@@ -1,6 +1,43 @@
 ---
-# Prepara os nós do cluster. Fluxo com dezenas de nós: make ansible-canario → ansible-verificar → ansible-resto.
-- name: Acesso seguro aos nós do cluster
-  ansible.builtin.import_playbook: acesso.yml
-  vars:
-    acesso_alvo: cluster
+# Prepara os nós do cluster (rede restrita: tudo via proxy/Harbor da VM de saída).
+# Fluxo com dezenas de nós: make ansible-canario → make ansible-verificar → make ansible-resto.
+
+- name: Preparar os controllers (um por vez)
+  hosts: controllers
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Acesso seguro
+      ansible.builtin.import_tasks: tarefas/acesso.yml
+
+    - name: Pré-requisitos do nó
+      ansible.builtin.include_role:
+        name: base
+
+    - name: Instalar o k0s (controller)
+      ansible.builtin.include_role:
+        name: k0s
+
+# Rampa: 1 nó → 5 → 20% por vez. Cada lote termina com a verificação; um nó falhou = para tudo
+# (os lotes seguintes não são tocados). No lab: canário w1 (make ansible-canario), depois w2.
+- name: Preparar os workers em lotes que se verificam
+  hosts: workers
+  become: true
+  serial: [1, 5, "20%"]
+  max_fail_percentage: 0
+  tasks:
+    - name: Acesso seguro
+      ansible.builtin.import_tasks: tarefas/acesso.yml
+
+    - name: Pré-requisitos do nó
+      ansible.builtin.include_role:
+        name: base
+
+    - name: Instalar o k0s (worker)
+      ansible.builtin.include_role:
+        name: k0s
+
+    - name: Verificar o lote antes de seguir
+      ansible.builtin.include_role:
+        name: verificacao

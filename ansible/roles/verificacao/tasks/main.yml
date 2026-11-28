@@ -21,6 +21,7 @@
     -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5
     root@{{ ansible_host }} true
   delegate_to: localhost
+  become: false
   register: verificacao_login_senha
   changed_when: false
   failed_when: verificacao_ssh_metodos_esperados not in verificacao_login_senha.stderr
@@ -31,3 +32,54 @@
   register: verificacao_sudoers
   changed_when: false
   failed_when: verificacao_sudoers.stdout_lines | reject('match', '^%' ~ usuario_deployer_grupo_sudo ~ ' ') | list | length > 0
+
+- name: Verificar o nó do cluster
+  when: inventory_hostname in groups['cluster']
+  become: true
+  block:
+    - name: Ler os serviços
+      ansible.builtin.service_facts:
+
+    - name: Serviço do k0s ativo
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['k0s' ~ verificacao_k0s_papel ~ '.service'].state | default('') == 'running'
+        quiet: true
+
+    - name: Pré-requisitos do k0s (k0s sysinfo)
+      ansible.builtin.command: "{{ verificacao_k0s_binario }} sysinfo --controller={{ verificacao_k0s_papel == 'controller' }}"
+      register: verificacao_sysinfo
+      changed_when: false
+      failed_when: verificacao_sysinfo.rc != 0 or 'rejected' in verificacao_sysinfo.stdout
+
+    - name: Nó Ready no cluster
+      ansible.builtin.command: >-
+        {{ verificacao_k0s_binario }} kubectl get node {{ ansible_facts.hostname | default(inventory_hostname) }}
+        -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
+      delegate_to: "{{ verificacao_k0s_controller }}"
+      register: verificacao_no
+      changed_when: false
+      failed_when: verificacao_no.stdout != 'True'
+      when: verificacao_k0s_papel == 'worker'
+
+    # Nó Ready não garante rede de pods: o kube-router pode estar em CrashLoop com o nó Ready.
+    - name: Pods do sistema rodando no nó (CNI, kube-proxy, konnectivity)
+      ansible.builtin.command: >-
+        {{ verificacao_k0s_binario }} kubectl get pods -n kube-system --no-headers
+        --field-selector spec.nodeName={{ ansible_facts.hostname | default(inventory_hostname) }}
+        -o 'custom-columns=NOME:.metadata.name,PRONTO:.status.containerStatuses[*].ready'
+      delegate_to: "{{ verificacao_k0s_controller }}"
+      register: verificacao_pods
+      changed_when: false
+      until: verificacao_pods.stdout_lines | length > 0 and (verificacao_pods.stdout_lines | select('search', 'false|<none>') | list | length == 0)
+      retries: 24
+      delay: 5
+      when: verificacao_k0s_papel == 'worker'
+
+    - name: Sem saída direta para a internet (rede restrita)
+      ansible.builtin.uri:
+        url: "{{ verificacao_url_externa }}"
+        timeout: 5
+        use_proxy: false
+      register: verificacao_internet
+      failed_when: verificacao_internet.status | default(-1) > 0
