@@ -73,5 +73,5 @@ ansible-canario:  ## 1º passo: controller(s) + o nó canário
 ansible-verificar:  ## checagem só leitura (LIMITE=canario por padrão; LIMITE=cluster para todos)
 	$(ANSIBLE_PLAYBOOK) playbooks/verificar.yml --limit '$(LIMITE)'
 
-ansible-resto:  ## depois do canário verificado: o resto, em lotes que se verificam sozinhos
-	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'cluster:!canario' $(ANSIBLE_ACESSO)
+ansible-resto:  ## depois do canário verificado: os demais workers (controllers já foram no canário), em lotes
+	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'workers:!canario' $(ANSIBLE_ACESSO)
