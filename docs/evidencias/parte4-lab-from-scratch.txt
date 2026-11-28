@@ -1,25 +1,24 @@
-# make lab-do-zero (2026-11-28) — resumo (PLAY RECAP de cada etapa)
+# make lab-from-scratch (2026-11-28, develop 4282ae3) — resumo (PLAY RECAP de cada etapa)
 make -C bootstrap destroy
 make -C bootstrap up
-make ansible-saida
-desafio-saida              : ok=72   changed=29   unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-make ansible-canario
-desafio-cp1                : ok=41   changed=21   unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
-desafio-w1                 : ok=59   changed=25   unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
-make ansible-verificar
-desafio-w1                 : ok=11   changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
-make ansible-resto
-desafio-w2                 : ok=59   changed=25   unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
-make ansible-plataforma
+make egress
+desafio-egress             : ok=57   changed=21   unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+make ansible-canary
+desafio-cp1                : ok=42   changed=21   unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+desafio-w1                 : ok=60   changed=25   unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+make ansible-verify
+desafio-w1                 : ok=12   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+make ansible-rollout
+desafio-w2                 : ok=60   changed=25   unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+make ansible-platform
 desafio-cp1                : ok=13   changed=6    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-make ansible-verificar LIMITE=cluster
-desafio-cp1                : ok=10   changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
-desafio-w1                 : ok=11   changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
-desafio-w2                 : ok=11   changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
-make ansible-idempotencia
-desafio-cp1                : ok=47   changed=0    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
-desafio-saida              : ok=57   changed=0    unreachable=0    failed=0    skipped=11   rescued=0    ignored=0   
-desafio-w1                 : ok=47   changed=0    unreachable=0    failed=0    skipped=12   rescued=0    ignored=0   
-desafio-w2                 : ok=47   changed=0    unreachable=0    failed=0    skipped=12   rescued=0    ignored=0   
-idempotente: changed=0 em todos os hosts
-real	10m59.563s
+make ansible-verify LIMIT=cluster
+desafio-cp1                : ok=9    changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+desafio-w1                 : ok=12   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+desafio-w2                 : ok=11   changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+make ansible-idempotency
+desafio-cp1                : ok=48   changed=0    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+desafio-w1                 : ok=48   changed=0    unreachable=0    failed=0    skipped=11   rescued=0    ignored=0   
+desafio-w2                 : ok=48   changed=0    unreachable=0    failed=0    skipped=11   rescued=0    ignored=0   
+idempotent: changed=0, failed=0, unreachable=0 on every host
+real	11m22.255s
