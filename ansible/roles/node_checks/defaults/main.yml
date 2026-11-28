@@ -1,0 +1,13 @@
+---
+# Métodos que o servidor pode oferecer a um cliente que pede senha: só publickey.
+node_checks_ssh_expected_methods: "Permission denied (publickey)"
+node_checks_k0s_binary: /usr/local/bin/k0s
+node_checks_k0s_role: "{{ 'controller' if inventory_hostname in groups['controllers'] else 'worker' }}"
+node_checks_controller: "{{ groups['controllers'] | first }}"
+# Rede restrita: um nó do cluster NÃO pode sair direto para a internet.
+node_checks_external_url: https://github.com
+
+# Tarefas delegadas ao controller conectam sempre como deployer: no primeiro acesso de um nó novo
+# (conectado com o usuário de entrega) o controller já está preparado e não tem mais esse usuário.
+node_checks_controller_user: "{{ deploy_user_name }}"
+node_checks_controller_key: "{{ deploy_user_key }}"

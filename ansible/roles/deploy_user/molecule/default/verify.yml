@@ -1,0 +1,33 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the account state
+      ansible.builtin.shell: |
+        set -eo pipefail
+        id -nG deployer
+        id -nG example_person
+        cat /home/deployer/.ssh/authorized_keys
+        stat -c '%a %U' /etc/sudoers.d/90-ops
+        visudo -c >/dev/null && echo sudoers-ok
+        getent passwd bootstrap || echo bootstrap-removido
+        test -e /etc/sudoers.d/90-cloud-init-users || echo sudoers-bootstrap-removido
+        sudo -l -U deployer | grep -q 'NOPASSWD: ALL' && echo deployer-sudo-ok
+      args:
+        executable: /bin/bash
+      register: deploy_user_state
+      changed_when: false
+
+    - name: Check the result
+      ansible.builtin.assert:
+        that:
+          - "'ops' in deploy_user_state.stdout_lines[0]"
+          - "'ops' in deploy_user_state.stdout_lines[1]"
+          - "'teste-molecule-deployer' in deploy_user_state.stdout"
+          - "'teste-molecule-intrusa' not in deploy_user_state.stdout"
+          - "'440 root' in deploy_user_state.stdout"
+          - "'sudoers-ok' in deploy_user_state.stdout"
+          - "'bootstrap-removido' in deploy_user_state.stdout"
+          - "'sudoers-bootstrap-removido' in deploy_user_state.stdout"
+          - "'deployer-sudo-ok' in deploy_user_state.stdout"

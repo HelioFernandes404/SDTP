@@ -1,0 +1,41 @@
+# {{ ansible_managed }}
+# Mudou este arquivo? O k0s só relê no restart (handler "Restart k0s").
+apiVersion: k0s.k0sproject.io/v1beta1
+kind: ClusterConfig
+metadata:
+  name: k0s
+spec:
+  api:
+    address: {{ k0s_node_ip }}
+    sans:
+      - {{ k0s_node_ip }}
+  # kube-router (padrão do k0s): CNI + NetworkPolicy, que a Parte 3 usa para isolar o app.
+  network:
+    provider: kuberouter
+    podCIDR: 10.244.0.0/16
+    serviceCIDR: 10.96.0.0/12
+{# O próprio k0s instala e reconcilia estes charts (não o Ansible): mudar a versão aqui + restart do
+   controller = upgrade. Cuidado: chart removido daqui NÃO é desinstalado sozinho. #}
+{% if k0s_helm_charts | length > 0 %}
+  extensions:
+    helm:
+      repositories:
+{% for repo in k0s_helm_repositories %}
+        - name: {{ repo.name }}
+          url: {{ repo.url }}
+          insecure: false
+{% endfor %}
+      charts:
+{% for chart in k0s_helm_charts %}
+        - name: {{ chart.name }}
+          chartname: {{ chart.chart }}
+          version: "{{ chart.version }}"
+          namespace: {{ chart.namespace }}
+          order: {{ chart.order }}
+          timeout: 10m
+{% if chart.chart_values is defined %}
+          values: |
+            {{ chart.chart_values | to_nice_yaml(indent=2) | indent(12) }}
+{% endif %}
+{% endfor %}
+{% endif %}

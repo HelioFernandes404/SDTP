@@ -1,0 +1,41 @@
+---
+# Conexão padrão: a conta de automação criada pela role deploy_user.
+# Servidor recém-entregue (ainda sem deployer): cada play detecta sozinho, host a host, e entra com o
+# usuário de entrega (playbooks/tasks/connection.yml). Frota mista funciona numa passada só.
+deploy_user_name: deployer
+lab_ssh_dir: "{{ playbook_dir }}/../../bootstrap/.ssh"
+# CA da organização (no lab, gerada pelo bootstrap/ e mantida em bootstrap/.pki, fora do git).
+lab_pki_dir: "{{ playbook_dir }}/../../bootstrap/.pki"
+deploy_user_key: "{{ lab_ssh_dir }}/deployer_ed25519"
+ansible_user: "{{ deploy_user_name }}"
+ansible_ssh_private_key_file: "{{ deploy_user_key }}"
+# known_hosts só do lab (apagado no make destroy): a chave de host é conferida enquanto o lab existe e o
+# known_hosts pessoal de quem roda não é tocado. Em produção: known_hosts gerenciado (ou certificados SSH).
+ansible_ssh_common_args: "-o UserKnownHostsFile={{ lab_ssh_dir }}/known_hosts -o StrictHostKeyChecking=accept-new"
+# Usuário de entrega do fornecedor/datacenter (no lab, o do cloud-init). Removido na mesma passada.
+delivery_user: bootstrap
+delivery_user_key: "{{ lab_ssh_dir }}/id_ed25519"
+
+# --- deploy_user ---
+# Chaves públicas lidas de arquivos do lab (fora do git). Em produção: chaves reais da equipe.
+deploy_user_public_keys:
+  - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/deployer_ed25519.pub') }}"
+# Contas nominais: no repositório público só nomes fictícios.
+deploy_user_people:
+  - name: example_person
+    public_keys:
+      - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/example_person_ed25519.pub') }}"
+# Revogação explícita: conta que saiu da lista de pessoas entra aqui (state: absent).
+# Usuário de entrega: removido na mesma passada, depois que a conexão já é a do deployer.
+deploy_user_revoked_accounts:
+  - "{{ delivery_user }}"
+deploy_user_revoked_sudoers:
+  - /etc/sudoers.d/90-cloud-init-users
+deploy_user_sudo_group: ops
+
+# --- rede restrita da organização: proxy de saída, mirror de imagens e CA interna. Os nós só CONSOMEM
+# esses três; quem os fornece é a organização (no lab, a VM de saída do bootstrap/). Vazio = sem proxy.
+restricted_network_proxy: http://192.168.150.5:3128
+# Quem NÃO passa pelo proxy: rede do lab, redes do cluster e nomes internos (ex.: um mirror de artefatos).
+restricted_network_no_proxy: localhost,127.0.0.1,192.168.150.0/24,10.244.0.0/16,10.96.0.0/12,.svc,.cluster.local,.desafio.local
+registry_mirror_host: desafio-egress.desafio.local

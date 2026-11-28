@@ -1,15 +1,22 @@
-<!-- Rede NAT dedicada do lab. IPs fixos por MAC para o inventário ser previsível. -->
-<network>
+<!-- Rede ISOLADA do lab (rede restrita): sem bloco de forward, o libvirt REJEITA tráfego da bridge
+     para fora. Só a desafio-egress sai, pela 2ª placa (WAN_NET). O host continua alcançando as VMs.
+     O DHCP entrega um gateway (192.168.150.1) mesmo assim: o Kubernetes precisa de rota padrão
+     (sem ela o kernel nega até o IP de serviço da API, 10.96.0.1, antes do kube-proxy agir). Como
+     num firewall real, o gateway existe e bloqueia a saída. IPs fixos por MAC. -->
+<network xmlns:dnsmasq='http://libvirt.org/schemas/network/dnsmasq/1.0'>
   <name>desafio-net</name>
-  <forward mode='nat'/>
   <bridge name='virbr-desafio' stp='on' delay='0'/>
   <domain name='desafio.local' localOnly='yes'/>
   <ip address='192.168.150.1' netmask='255.255.255.0'>
     <dhcp>
       <range start='192.168.150.100' end='192.168.150.200'/>
+      <host mac='52:54:00:de:5a:05' name='desafio-egress' ip='192.168.150.5'/>
       <host mac='52:54:00:de:5a:11' name='desafio-cp1' ip='192.168.150.11'/>
       <host mac='52:54:00:de:5a:21' name='desafio-w1'  ip='192.168.150.21'/>
       <host mac='52:54:00:de:5a:22' name='desafio-w2'  ip='192.168.150.22'/>
     </dhcp>
   </ip>
+  <dnsmasq:options>
+    <dnsmasq:option value='dhcp-option=option:router,192.168.150.1'/>
+  </dnsmasq:options>
 </network>

@@ -1,0 +1,55 @@
+---
+# Prepara os nós do cluster (rede restrita: tudo via proxy/Harbor da VM de saída).
+# Fluxo com dezenas de nós: make ansible-canary → make ansible-verify → make ansible-rollout.
+
+# Controllers antes dos workers: o worker precisa da API e do token do controller.
+# any_errors_fatal: controller quebrado = nada de worker entra (o cluster seria inútil).
+- name: Prepare the controllers (one at a time)
+  hosts: controllers
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Choose the connection (deployer or delivery user)
+      ansible.builtin.import_tasks: tasks/connection.yml
+
+    - name: Secure access
+      ansible.builtin.import_tasks: tasks/access.yml
+
+    - name: Node prerequisites
+      ansible.builtin.include_role:
+        name: base
+
+    - name: Install k0s (controller)
+      ansible.builtin.include_role:
+        name: k0s
+
+# Rampa: 1 nó → 5 → 20% por vez. Cada lote termina com a verificação; um nó falhou = para tudo
+# (os lotes seguintes não são tocados). No lab: canário w1 (make ansible-canary), depois w2.
+- name: Prepare the workers in self-verifying batches
+  hosts: workers
+  become: true
+  gather_facts: false
+  # serial NÃO pausa para um humano: a pausa humana é o make ansible-verify depois do canário.
+  # max_fail_percentage vale por lote e precisa ser EXCEDIDO: com 0, um nó falhou = para tudo.
+  serial: [1, 5, "20%"]
+  max_fail_percentage: 0
+  tasks:
+    - name: Choose the connection (deployer or delivery user)
+      ansible.builtin.import_tasks: tasks/connection.yml
+
+    - name: Secure access
+      ansible.builtin.import_tasks: tasks/access.yml
+
+    - name: Node prerequisites
+      ansible.builtin.include_role:
+        name: base
+
+    - name: Install k0s (worker)
+      ansible.builtin.include_role:
+        name: k0s
+
+    - name: Verify the batch before going on
+      ansible.builtin.include_role:
+        name: node_checks

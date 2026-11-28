@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# containerd 2 (k0s >= 1.36): version 3 e o plugin io.containerd.cri.v1.images; version 2 faz o k0s
+# abortar no pre-flight. Cada registry tem seu hosts.toml em certs.d/<registry>/.
+version = 3
+
+[plugins."io.containerd.cri.v1.images".registry]
+  config_path = "/etc/k0s/containerd.d/certs.d"

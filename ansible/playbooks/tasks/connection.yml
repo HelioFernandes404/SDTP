@@ -1,0 +1,27 @@
+---
+# Primeira coisa de cada play (com gather_facts: false): escolhe, host a host, com quem conectar.
+#   nó já preparado → deployer (padrão do inventário)
+#   nó recém-entregue (deployer ainda não existe) → usuário de entrega
+# Numa frota mista (2 nós novos num cluster de 48) cada host decide sozinho, numa passada só.
+# O teste é um ssh local, e não uma conexão do Ansible que falha: um unreachable, mesmo ignorado,
+# encerra plays com any_errors_fatal. Se o deployer existe mas a chave quebrou, cai no usuário de
+# entrega, que já foi removido: falha alto.
+- name: Test whether the deployer key gets into the node
+  ansible.builtin.command: >-
+    ssh -o BatchMode=yes -o ConnectTimeout=10 {{ ansible_ssh_common_args }}
+    -i {{ deploy_user_key }} -p {{ ansible_port | default(22) }}
+    {{ deploy_user_name }}@{{ ansible_host }} true
+  delegate_to: localhost
+  become: false
+  register: connection_deploy_user
+  changed_when: false
+  failed_when: false
+
+- name: Connect as the delivery user on a freshly delivered node
+  ansible.builtin.set_fact:
+    ansible_user: "{{ delivery_user }}"
+    ansible_ssh_private_key_file: "{{ delivery_user_key }}"
+  when: connection_deploy_user.rc != 0
+
+- name: Gather node facts
+  ansible.builtin.setup:

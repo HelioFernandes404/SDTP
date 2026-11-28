@@ -30,9 +30,8 @@ write_files:
       KbdInteractiveAuthentication yes
       PermitRootLogin yes
 
+# Sem "packages:": na rede isolada os nós não alcançam o apt. Tudo que o nó precisa
+# chega depois pelo Ansible, via proxy da desafio-egress.
 package_update: false
-packages:
-  - qemu-guest-agent
 runcmd:
-  - [systemctl, enable, --now, qemu-guest-agent]
   - [systemctl, try-reload-or-restart, ssh]

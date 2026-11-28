@@ -1,0 +1,4 @@
+---
+# Revogação fica em revogar.yml (tasks_from: revogar), chamada depois que a conexão já é a do deployer.
+- name: Accounts, keys and sudo
+  ansible.builtin.import_tasks: accounts.yml

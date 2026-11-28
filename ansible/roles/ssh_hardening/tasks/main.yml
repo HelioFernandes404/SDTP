@@ -1,0 +1,29 @@
+---
+- name: Write the sshd hardening drop-in
+  ansible.builtin.template:
+    src: hardening.conf.j2
+    dest: "{{ ssh_hardening_dropin_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    # Sintaxe do arquivo novo antes de colocá-lo no lugar; o conjunto é validado no handler.
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+# sshd -T mostra o valor que o sshd VAI usar, depois de ler todos os arquivos. É a prova de que o
+# 00- venceu; conferir só o conteúdo do nosso arquivo não provaria nada.
+- name: Read the effective sshd settings
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ssh_hardening_effective
+  changed_when: false
+
+- name: Require effective settings to match (catches a foreign drop-in winning over ours)
+  ansible.builtin.assert:
+    that:
+      # sshd -T escreve a chave em minúsculas e alguns valores em maiúsculas (loglevel VERBOSE).
+      - ((item.key ~ ' ' ~ item.value) | lower) in (ssh_hardening_effective.stdout | lower).splitlines()
+    fail_msg: "Effective sshd settings lack '{{ item.key }} {{ item.value }}': another file wins over {{ ssh_hardening_dropin_file }}."
+    quiet: true
+  loop: "{{ ssh_hardening_options | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

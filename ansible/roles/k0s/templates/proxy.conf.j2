@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Rede restrita: downloads do k0s (charts da plataforma) saem pelo proxy. Imagens vêm do Harbor.
+[Service]
+Environment="HTTP_PROXY={{ k0s_proxy }}"
+Environment="HTTPS_PROXY={{ k0s_proxy }}"
+Environment="NO_PROXY={{ k0s_no_proxy }}"

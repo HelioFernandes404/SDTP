@@ -1,0 +1,25 @@
+---
+# squid: único caminho HTTP(S) dos nós para fora, só para domínios liberados.
+- name: Install squid
+  ansible.builtin.apt:
+    name: squid
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ------------------------------------------------------------------ squid
+- name: Configure squid (restricted network allowlist)
+  ansible.builtin.template:
+    src: squid.conf.j2
+    dest: /etc/squid/squid.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/squid -k parse -f %s
+  notify: Restart squid
+
+- name: Keep squid running
+  ansible.builtin.systemd_service:
+    name: squid
+    state: started
+    enabled: true

@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+# Namespace do app com teto da plataforma: o chart do app não cria quota (D11b).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ platform_app_namespace }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ platform_app_namespace }}-quota
+  namespace: {{ platform_app_namespace }}
+spec:
+  hard:
+{% for key, value in platform_quota.items() %}
+    {{ key }}: "{{ value }}"
+{% endfor %}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: {{ platform_app_namespace }}-limites
+  namespace: {{ platform_app_namespace }}
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: {{ platform_limitrange.default.cpu }}
+        memory: {{ platform_limitrange.default.memory }}
+      defaultRequest:
+        cpu: {{ platform_limitrange.defaultRequest.cpu }}
+        memory: {{ platform_limitrange.defaultRequest.memory }}

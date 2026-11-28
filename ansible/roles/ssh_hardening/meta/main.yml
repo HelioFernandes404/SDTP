@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Harden sshd (no password, no root) with a drop-in that wins over the others
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+dependencies: []

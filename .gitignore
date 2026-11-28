@@ -3,3 +3,4 @@ bootstrap/.ssh/
 bootstrap/inventory.ini
 __pycache__/
 .gitlab-ci-local/
+bootstrap/.pki/

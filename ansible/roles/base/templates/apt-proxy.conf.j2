@@ -1,0 +1,4 @@
+// {{ ansible_managed }}
+// Rede restrita: o apt sai pelo proxy da VM de saída.
+Acquire::http::Proxy "{{ base_proxy }}";
+Acquire::https::Proxy "{{ base_proxy }}";

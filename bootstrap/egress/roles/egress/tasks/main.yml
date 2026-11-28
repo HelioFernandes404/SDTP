@@ -1,0 +1,23 @@
+---
+- name: Require the Harbor passwords
+  ansible.builtin.assert:
+    that:
+      - egress_harbor_admin_password | length >= 12
+      - egress_harbor_db_password | length >= 12
+    fail_msg: Set egress_harbor_admin_password and egress_harbor_db_password (the lab generates them in bootstrap/.pki).
+    quiet: true
+
+# Por que duas peças: o squid controla PARA ONDE os nós podem ir (allowlist de domínios); o Harbor
+# guarda as imagens (proxy cache). Imagem não passa pelo squid: o containerd fala direto com o Harbor.
+- name: Egress proxy (squid)
+  ansible.builtin.import_tasks: squid.yml
+
+- name: Image mirror (Harbor)
+  ansible.builtin.import_tasks: harbor.yml
+
+- name: Configure the proxy caches
+  ansible.builtin.include_tasks: proxies.yml
+  loop: "{{ egress_harbor_proxies }}"
+  loop_control:
+    loop_var: egress_proxy
+    label: "{{ egress_proxy.project }}"

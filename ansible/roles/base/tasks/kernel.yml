@@ -1,0 +1,33 @@
+---
+# Pré-requisitos do kernel para o kube-router e o kubelet, persistidos para sobreviver a reboot.
+# overlay: sistema de arquivos das camadas de imagem do containerd.
+# br_netfilter: faz o tráfego das bridges dos pods passar pelo iptables (kube-proxy e NetworkPolicy).
+# persistent: grava em /etc/modules-load.d; sem isso um reboot quebra a rede dos pods em silêncio.
+- name: Load and persist kernel modules
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop: "{{ base_kernel_modules }}"
+
+# ip_forward: o nó encaminha pacotes entre pods e para fora. bridge-nf-call-*: complemento do br_netfilter.
+- name: Apply and persist sysctl settings
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: "{{ base_sysctl_file }}"
+    reload: true
+  loop: "{{ base_sysctl | dict2items }}"
+
+# O kubelet recusa subir com swap. A imagem cloud do Ubuntu já vem sem: aqui não muda nada (changed=0),
+# mas um servidor físico costuma ter.
+- name: Turn swap off now
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts.swaptotal_mb > 0
+  changed_when: true
+
+- name: Turn swap off at boot
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#\s]+\s+\S+\s+swap\s+.*)$'
+    replace: '# \1  # desligado pelo Ansible (kubelet)'

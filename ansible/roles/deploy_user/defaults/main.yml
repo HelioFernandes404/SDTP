@@ -1,0 +1,16 @@
+---
+# Conta de automação (o "usuário de operação" do enunciado): usada pelo Ansible e pelo CI.
+deploy_user_name: deployer
+# Lista obrigatória e não vazia (com exclusive: true, vazia apagaria todas as chaves e trancaria a conta).
+deploy_user_public_keys: []
+
+# Contas nominais (rastreabilidade: log e sudo mostram quem fez). Itens: {nome, public_keys}.
+deploy_user_people: []
+
+# Grupo que recebe sudo. NOPASSWD porque nenhuma conta tem senha (login por senha desligado).
+deploy_user_sudo_group: ops
+deploy_user_sudoers_file: /etc/sudoers.d/90-ops
+
+# Revogação explícita: tirar alguém de deploy_user_people NÃO apaga a conta.
+deploy_user_revoked_accounts: []
+deploy_user_revoked_sudoers: []

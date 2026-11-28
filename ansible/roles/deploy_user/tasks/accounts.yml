@@ -1,0 +1,52 @@
+---
+# Conta de automação, contas nominais, chaves (exclusive) e sudo do grupo.
+- name: Require at least one key for the automation account
+  ansible.builtin.assert:
+    that:
+      - deploy_user_public_keys | length > 0
+    fail_msg: >-
+      deploy_user_public_keys is empty. With exclusive: true this would delete every key
+      of {{ deploy_user_name }} and lock the automation out.
+    quiet: true
+
+- name: Create the sudo group
+  ansible.builtin.group:
+    name: "{{ deploy_user_sudo_group }}"
+    state: present
+
+# password '!' + password_lock: conta sem senha nenhuma (só chave). Por isso o sudo do grupo é NOPASSWD:
+# com login por senha desligado, não existe senha para o sudo pedir.
+- name: Create the automation account and the named accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ deploy_user_sudo_group }}"
+    append: true
+    shell: /bin/bash
+    password: "!"
+    password_lock: true
+  loop: "{{ [{'name': deploy_user_name, 'public_keys': deploy_user_public_keys}] + deploy_user_people }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# exclusive: o authorized_keys passa a ser EXATAMENTE a lista do inventário. Chave de quem saiu some
+# na próxima execução; chave plantada à mão também (o molecule testa isso).
+- name: Write the authorized keys (exclusive removes keys not in the list)
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.public_keys | join('\n') }}"
+    exclusive: true
+    state: present
+  loop: "{{ [{'name': deploy_user_name, 'public_keys': deploy_user_public_keys}] + deploy_user_people }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# validate com visudo: um sudoers inválido desliga o sudo do servidor inteiro. O arquivo só vai para o
+# lugar se o visudo aprovar.
+- name: Grant passwordless sudo to the group
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: "{{ deploy_user_sudoers_file }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

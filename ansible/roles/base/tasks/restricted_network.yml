@@ -1,0 +1,17 @@
+---
+# Rede restrita: apt pelo proxy da VM de saída e confiança na CA da organização.
+- name: Point apt to the restricted network proxy
+  ansible.builtin.template:
+    src: apt-proxy.conf.j2
+    dest: /etc/apt/apt.conf.d/90proxy
+    mode: "0644"
+  when: base_proxy | length > 0
+
+# A CA vale para o sistema inteiro (curl, apt, containerd): é ela que faz o Harbor ser confiável
+# sem "insecure registry" em lugar nenhum.
+- name: Trust the organization CA
+  ansible.builtin.copy:
+    src: "{{ base_ca_source }}"
+    dest: "{{ base_ca_dest }}"
+    mode: "0644"
+  notify: Update CA certificates

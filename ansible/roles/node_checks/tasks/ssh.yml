@@ -1,0 +1,35 @@
+---
+# Acesso: sshd efetivo, login por senha recusado, sudo só para quem foi declarado.
+- name: Read the effective sshd settings
+  ansible.builtin.command: /usr/sbin/sshd -T
+  become: true
+  register: node_checks_sshd
+  changed_when: false
+
+- name: SSH without password or root (effective value, not the file)
+  ansible.builtin.assert:
+    that:
+      - "'passwordauthentication no' in node_checks_sshd.stdout_lines"
+      - "'kbdinteractiveauthentication no' in node_checks_sshd.stdout_lines"
+      - "'permitrootlogin no' in node_checks_sshd.stdout_lines"
+    quiet: true
+
+# Teste de fora, como um atacante faria: pede senha (sem chave) e espera "Permission denied (publickey)",
+# ou seja, o servidor nem oferece senha. Mais forte que ler o arquivo de configuração.
+- name: Try a password login from the Ansible controller
+  ansible.builtin.command: >-
+    ssh -o BatchMode=yes -o PreferredAuthentications=password,keyboard-interactive -o PubkeyAuthentication=no
+    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5
+    root@{{ ansible_host }} true
+  delegate_to: localhost
+  become: false
+  register: node_checks_password_login
+  changed_when: false
+  failed_when: node_checks_ssh_expected_methods not in node_checks_password_login.stderr
+
+- name: Check that only declared accounts have passwordless sudo
+  ansible.builtin.command: grep -rhE '^[^#].*NOPASSWD' /etc/sudoers /etc/sudoers.d
+  become: true
+  register: node_checks_sudoers
+  changed_when: false
+  failed_when: node_checks_sudoers.stdout_lines | reject('match', '^%' ~ deploy_user_sudo_group ~ ' ') | list | length > 0

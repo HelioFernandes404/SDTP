@@ -1,0 +1,6 @@
+---
+# Segredos do Harbor: gerados no primeiro uso e guardados em bootstrap/.pki (fora do git).
+# Em produção: Ansible Vault ou o cofre da organização.
+egress_harbor_admin_password: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/harbor-admin.password', chars=['ascii_letters', 'digits'], length=24) }}"
+egress_harbor_db_password: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/harbor-db.password', chars=['ascii_letters', 'digits'], length=24) }}"
+egress_harbor_hostname: "{{ registry_mirror_host }}"

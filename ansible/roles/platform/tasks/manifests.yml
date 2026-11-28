@@ -1,0 +1,58 @@
+---
+# Manifest deployer do k0s: local-path, namespace do app com quota, issuers e store do cofre.
+- name: Create the manifest deployer directories
+  ansible.builtin.file:
+    path: "{{ platform_manifests_dir }}/{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: [local-path, app-namespace, cert-manager-issuers, secret-store]
+
+- name: Download local-path-provisioner (pinned sha256, through the proxy)
+  ansible.builtin.get_url:
+    url: "{{ platform_local_path_url }}"
+    dest: "{{ platform_manifests_dir }}/local-path/local-path-storage.yaml"
+    checksum: "sha256:{{ platform_local_path_sha256 }}"
+    mode: "0600"
+  environment:
+    https_proxy: "{{ platform_proxy }}"
+    no_proxy: "{{ platform_no_proxy }}"
+
+- name: Create the app namespace with quota and LimitRange
+  ansible.builtin.template:
+    src: app-namespace.yaml.j2
+    dest: "{{ platform_manifests_dir }}/app-namespace/app-namespace.yaml"
+    mode: "0600"
+
+# Os charts (k0s extensions.helm) sobem em paralelo: os CRs só fazem sentido depois dos CRDs.
+# Ordem importa: os charts sobem em paralelo (k0s), e um ClusterIssuer aplicado antes do CRD existir
+# é recusado. Por isso o Ansible espera CRD + webhook e só então grava os manifests.
+- name: Wait for the cert-manager and External Secrets CRDs
+  ansible.builtin.command: >-
+    {{ platform_k0s_binary }} kubectl wait --for condition=established --timeout=10s
+    crd/clusterissuers.cert-manager.io crd/certificates.cert-manager.io crd/clustersecretstores.external-secrets.io
+  register: platform_crds
+  until: platform_crds.rc == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+
+- name: Wait for the cert-manager webhook (issuers are rejected without it)
+  ansible.builtin.command: "{{ platform_k0s_binary }} kubectl -n cert-manager rollout status deploy/cert-manager-webhook --timeout=10s"
+  register: platform_webhook
+  until: platform_webhook.rc == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+
+- name: Write the issuers (platform CA)
+  ansible.builtin.template:
+    src: issuers.yaml.j2
+    dest: "{{ platform_manifests_dir }}/cert-manager-issuers/issuers.yaml"
+    mode: "0600"
+
+- name: Write the secret store
+  ansible.builtin.template:
+    src: secret-store.yaml.j2
+    dest: "{{ platform_manifests_dir }}/secret-store/secret-store.yaml"
+    mode: "0600"
+  no_log: true

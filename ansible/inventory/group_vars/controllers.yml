@@ -1,0 +1,69 @@
+---
+# Plataforma do cluster (Parte 3, D5b): charts que o PRÓPRIO k0s instala e reconcilia (extensions.helm).
+# Versões fixas, declaradas por cluster no inventário (é aqui que um cluster regional teria as suas).
+# Rede restrita: os charts vêm pelo proxy (squid libera esses domínios); as imagens, pelo Harbor.
+k0s_helm_repositories:
+  - { name: traefik, url: "https://traefik.github.io/charts" }
+  - { name: jetstack, url: "https://charts.jetstack.io" }
+  - { name: external-secrets, url: "https://charts.external-secrets.io" }
+  - { name: stakater, url: "https://stakater.github.io/stakater-charts" }
+  - { name: openbao, url: "https://openbao.github.io/openbao-helm" }
+
+k0s_helm_charts:
+  # Ingress controller da stack original. DaemonSet com hostPort 80/443 nos workers = o routing mesh
+  # do Swarm (qualquer worker responde). Sem Service LoadBalancer (o k0s não traz um).
+  - name: traefik
+    chart: traefik/traefik
+    version: 42.3.1
+    namespace: traefik
+    order: 1
+    chart_values:
+      deployment:
+        kind: DaemonSet
+      ports:
+        web:
+          hostPort: 80
+        websecure:
+          hostPort: 443
+      service:
+        enabled: false
+      ingressClass:
+        enabled: true
+        isDefaultClass: true
+  - name: cert-manager
+    chart: jetstack/cert-manager
+    version: v1.21.3
+    namespace: cert-manager
+    order: 1
+    chart_values:
+      crds:
+        enabled: true
+  - name: external-secrets
+    chart: external-secrets/external-secrets
+    version: 2.14.0
+    namespace: external-secrets
+    order: 1
+    chart_values:
+      installCRDs: true
+  - name: reloader
+    chart: stakater/reloader
+    version: 2.2.19
+    namespace: reloader
+    order: 1
+  # Cofre simulado do lab (D6b): modo dev = em memória, token raiz conhecido. Só lab.
+  - name: openbao
+    chart: openbao/openbao
+    version: 0.30.6
+    namespace: openbao
+    order: 1
+    chart_values:
+      injector:
+        enabled: false
+      server:
+        dev:
+          enabled: true
+          devRootToken: "{{ platform_openbao_token }}"
+
+# Gerados no primeiro uso, fora do git (bootstrap/.pki).
+platform_openbao_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/openbao-root.token', chars=['ascii_letters', 'digits'], length=32) }}"
+platform_app_api_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/contador-api.token', chars=['ascii_letters', 'digits'], length=40) }}"

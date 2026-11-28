@@ -1,0 +1,25 @@
+---
+- name: Prepare an as-delivered Ubuntu
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install python, sudo and openssh
+      ansible.builtin.raw: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 sudo openssh-client >/dev/null
+      changed_when: true
+
+    - name: Simulate the cloud-init delivery user
+      ansible.builtin.shell: |
+        useradd -m -s /bin/bash bootstrap
+        echo 'bootstrap ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-cloud-init-users
+        chmod 0440 /etc/sudoers.d/90-cloud-init-users
+      args:
+        creates: /etc/sudoers.d/90-cloud-init-users
+
+    - name: Plant an intruder key for the deployer (exclusive must remove it)
+      ansible.builtin.shell: |
+        useradd -m -s /bin/bash deployer
+        install -d -m 0700 -o deployer -g deployer /home/deployer/.ssh
+        echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBfTIZ5jZGKNR5vMwzyy2IIXwt0zLvohiDeCz/980C2R teste-molecule-intrusa' \
+          > /home/deployer/.ssh/authorized_keys
+      args:
+        creates: /home/deployer/.ssh/authorized_keys

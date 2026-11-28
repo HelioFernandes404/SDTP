@@ -1,0 +1,35 @@
+---
+# Revogação explícita (tasks_from: revogar). Chamada depois que a conexão já é a do deployer:
+# nunca remove a conta da conexão atual.
+- name: Refuse to remove the account used by this connection
+  ansible.builtin.assert:
+    that:
+      - ansible_user not in deploy_user_revoked_accounts
+    fail_msg: "This connection uses '{{ ansible_user }}', which is in the revocation list."
+    quiet: true
+
+- name: Read the existing accounts
+  ansible.builtin.getent:
+    database: passwd
+
+# Sessão que sobrou (ControlPersist do SSH, systemd --user) faz o userdel falhar com
+# "user is currently used by process". Revogar = encerrar o que a conta ainda roda.
+- name: End the sessions of revoked accounts
+  ansible.builtin.shell: |
+    loginctl terminate-user {{ item | quote }} 2>/dev/null || true
+    pkill -KILL -u {{ item | quote }} || true
+  loop: "{{ deploy_user_revoked_accounts | select('in', ansible_facts.getent_passwd) | list }}"
+  changed_when: true
+
+- name: Remove revoked accounts
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ deploy_user_revoked_accounts }}"
+
+- name: Remove the sudo rules of revoked accounts
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ deploy_user_revoked_sudoers }}"

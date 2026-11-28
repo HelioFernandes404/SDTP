@@ -1,0 +1,20 @@
+---
+extends: default
+ignore: |
+  .venv/
+  .cache/
+  .ansible/
+rules:
+  line-length:
+    max: 160
+  truthy:
+    allowed-values: ["true", "false"]
+  # Mesmo critério do yaml embutido no ansible-lint (os dois não se contradizem).
+  braces:
+    max-spaces-inside: 1
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true

@@ -1,0 +1,5 @@
+---
+# Artefatos do lab (fora do git): CA da "organização" e senhas geradas.
+lab_pki_dir: "{{ playbook_dir }}/../.pki"
+# Nome do mirror que os nós da Parte 4 recebem como parâmetro (ansible/inventory/group_vars/all.yml).
+registry_mirror_host: desafio-egress.desafio.local
