@@ -258,8 +258,8 @@ a um cluster de 48 é só rodar de novo.
 | D2 | Uma role por responsabilidade (`usuario_deployer`, `ssh`, `base`, `k0s`, `saida`, `plataforma`, `verificacao`), playbooks finos, convenções de um repositório Ansible que eu já opero (FQCN, prefixo de role, handlers com `listen`, lint `production`) | Cada role se explica sozinha; `ssh` e `usuario_deployer` servem também para servidores fora do cluster | Uma role grande |
 | D3 | Canário + lotes em rampa com verificação por lote | Com dezenas de nós, "o resto de uma vez" multiplica o estrago de um defeito que só aparece em 1 a cada 10 | Só `--limit` em duas execuções (o resto sem trava); só `serial` (sem pausa humana no primeiro nó) |
 | D4 | SSH: drop-in **`00-endurecimento.conf`** + validação + reload; checagem pelo valor **efetivo** (`sshd -T`) | O sshd fica com o primeiro valor lido e o `Include` vem no topo do `sshd_config`: o `00-` vence o `01-lab-baseline-inseguro.conf`, e editar o arquivo principal **não teria efeito** | Apagar o baseline (num servidor real há drop-ins que você não conhece); `lineinfile` no `sshd_config` |
-| D4 | Ordem que não tranca ninguém: cria o deployer → **nova conexão** como deployer (login + sudo) → só então endurece | Se o login novo falhar, nada foi endurecido | Endurecer na mesma passada sem testar |
-| D5 | 1 controller + 2 workers | Cabe no lab; o desenho de produção é 3 controllers dedicados (etcd com quórum) + balanceador na API + workers | HA no lab (2 GiB por VM com etcd + plataforma não cabe) |
+| D4 | Ordem que não tranca ninguém: cria o deployer → **nova conexão** como deployer (`ssh` local: login + `sudo -n`) → só então endurece | Se o login novo falhar, nada foi endurecido. O teste é um `ssh` de verdade, fora da conexão do Ansible: em nó novo, o `set_fact` do usuário de entrega venceria as `vars` do teste e ele passaria sem testar nada (achado do code-review) | Endurecer na mesma passada sem testar |
+| D5 | 1 controller + 2 workers; a role **recusa** um 2º controller | Cabe no lab; o desenho de produção é 3 controllers dedicados (etcd com quórum) + balanceador na API + workers. Sem o token `--role=controller`, um 2º controller subiria **outro cluster** e passaria na própria verificação, por isso o `assert` | HA no lab (2 GiB por VM com etcd + plataforma não cabe) |
 | D6 | Token de join **sob demanda e curto** (`--expiry=1h`), só para worker pendente, apagado depois que o kubelet tem a própria credencial | Nenhuma credencial de longa duração em disco; rerodar não cria token | Token guardado no controller |
 | D7 | Só o mínimo, persistido: `overlay`, `br_netfilter`, `ip_forward`, `bridge-nf-call-*`, swap off; `k0s sysinfo` na verificação | Cada item tem um porquê (kube-router e kubelet) | Lista genérica de hardening |
 | D8 | `deployer` (o "usuário de operação" do enunciado, usado pelo Ansible) + **contas nominais** para pessoas, sudo pelo grupo `ops` | Log e sudo mostram **quem** fez. Chaves com `exclusive` (o play falha se a lista do deployer estiver vazia); revogação por lista explícita | Conta compartilhada só |
@@ -303,6 +303,17 @@ Cada item virou correção no código; os quatro últimos só apareceram no `mak
 - **Airgap completo**: bundle de imagens do k0s (`k0s airgap`) e mirror de charts, sem proxy nenhum.
 - **Cofre real**: OpenBao em modo dev guarda em memória e usa token raiz (só lab); produção usa o cofre da organização
   com auth por Kubernetes.
+
+### Limitações conhecidas
+
+- **Upgrade do Harbor é manual**: trocar `saida_harbor_versao` baixa o instalador novo, mas o Harbor que roda não é
+  reinstalado (o instalador não é idempotente para upgrade; em produção, seguir o procedimento de upgrade do Harbor
+  com backup do banco).
+- **Worker de um cluster antigo**: um worker que ainda tem `kubelet.conf` de um controller **reconstruído** (CA nova)
+  não entra de novo sozinho: o join é pulado e o nó não fica Ready. Reconstruir o controller exige limpar os workers
+  (`k0s reset`).
+- **Certificados do lab** (CA e Harbor): reemitidos quando faltam menos de 30 dias, a cada execução de `ansible-saida`;
+  sem execução periódica, ninguém renova. Em produção, cert-manager ou a renovação da CA interna.
 
 ### Riscos
 
