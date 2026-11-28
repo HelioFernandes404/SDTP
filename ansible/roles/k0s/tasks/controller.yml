@@ -1,4 +1,14 @@
 ---
+# Um controller só, por enquanto: cada controller é instalado sozinho (sem token de controller). Um 2º
+# host no grupo subiria OUTRO cluster, e passaria na própria verificação. HA (3 controllers + LB na
+# API + token --role=controller) é o desenho de produção no README.
+- name: Exigir um único controller (HA ainda não implementado)
+  ansible.builtin.assert:
+    that:
+      - groups['controllers'] | length == 1
+    fail_msg: "groups['controllers'] tem {{ groups['controllers'] | length }} hosts; o papel k0s instala só 1 controller."
+    quiet: true
+
 - name: Gravar a configuração do cluster
   ansible.builtin.template:
     src: k0s.yaml.j2

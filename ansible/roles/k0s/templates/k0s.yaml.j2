@@ -6,9 +6,9 @@ metadata:
   name: k0s
 spec:
   api:
-    address: {{ ansible_host }}
+    address: {{ k0s_node_ip }}
     sans:
-      - {{ ansible_host }}
+      - {{ k0s_node_ip }}
   network:
     provider: kuberouter
     podCIDR: 10.244.0.0/16
