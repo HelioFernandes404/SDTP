@@ -62,19 +62,24 @@ EOF
   return "$falta"
 }
 
+net_diverge() {
+  local atual; atual=$("${VIRSH[@]}" net-dumpxml --inactive "$NET_NAME")
+  grep -q '<forward' <<<"$atual" && return 0
+  grep -q 'option:router' "$HERE/libvirt/$NET_NAME.xml" && ! grep -q 'option:router' <<<"$atual" && return 0
+  return 1
+}
+
 net_active() { [[ "$("${VIRSH[@]}" net-info "$1" | awk '/^Active:/{print $2}')" == "yes" ]]; }
 
 ensure_network() {
-  # O lab antigo tinha a desafio-net com NAT; a definição do arquivo (isolada) precisa vencer.
-  # Redefine se a rede existente ainda tem <forward> e nenhuma VM está ligada.
-  if "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null \
-     && "${VIRSH[@]}" net-dumpxml --inactive "$NET_NAME" | grep -q '<forward' \
-     && ! grep -v '^ *<!--' "$HERE/libvirt/$NET_NAME.xml" | grep -q '<forward'; then
+  # A definição do arquivo precisa vencer a de um lab antigo (com NAT, ou sem o gateway no DHCP).
+  # Redefine se a rede existente diverge nesses pontos e nenhuma VM está ligada.
+  if "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null && net_diverge; then
     if net_active "$NET_NAME"; then
-      "${VIRSH[@]}" list --name | grep -q . && die "a rede $NET_NAME mudou (agora isolada); rode 'make down' e depois 'make up'"
+      "${VIRSH[@]}" list --name | grep -q . && die "a definição da rede $NET_NAME mudou; rode 'make down' e depois 'make up'"
       "${VIRSH[@]}" net-destroy "$NET_NAME" >/dev/null
     fi
-    log "redefinindo rede $NET_NAME (agora isolada, sem saída para a internet)"
+    log "redefinindo rede $NET_NAME (isolada, gateway sem saída para a internet)"
     "${VIRSH[@]}" net-undefine "$NET_NAME" >/dev/null
   fi
   if ! "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null; then
