@@ -11,6 +11,7 @@ saida_squid_dominios_liberados:
   - traefik.github.io              # charts da plataforma (k0s extensions.helm)
   - charts.jetstack.io
   - charts.external-secrets.io
+  - external-secrets.io            # charts.external-secrets.io redireciona (302) para cá
   - stakater.github.io
   - openbao.github.io
 
