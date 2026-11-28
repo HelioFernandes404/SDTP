@@ -1,0 +1,3 @@
+---
+# Métodos que o servidor pode oferecer a um cliente que pede senha: só publickey.
+verificacao_ssh_metodos_esperados: "Permission denied (publickey)"

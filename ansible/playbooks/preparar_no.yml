@@ -1,0 +1,6 @@
+---
+# Prepara os nós do cluster. Fluxo com dezenas de nós: make ansible-canario → ansible-verificar → ansible-resto.
+- name: Acesso seguro aos nós do cluster
+  ansible.builtin.import_playbook: acesso.yml
+  vars:
+    acesso_alvo: cluster

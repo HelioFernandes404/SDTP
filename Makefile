@@ -12,7 +12,8 @@ ifneq ($(origin VERSION),command line)
 VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
-.PHONY: image image-push image-test image-scan lint deploy release
+.PHONY: image image-push image-test image-scan lint deploy release \
+        ansible-deps ansible-lint ansible-molecule ansible-canario ansible-verificar ansible-resto
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -45,3 +46,32 @@ deploy:  ## contrato com o pipeline: make deploy AMBIENTE=homologacao IMAGE_TAG=
 
 release:  ## cria e envia a tag vX.Y.Z calculada pelo cog (só da develop, com confirmação)
 	./scripts/release.sh
+
+# ---------------------------------------------------------------- Parte 4: Ansible (ansible/)
+# Fluxo com dezenas de nós: ansible-canario → ansible-verificar → ansible-resto.
+# Primeiro acesso a servidor recém-entregue (ainda sem o deployer): USUARIO=bootstrap.
+ANSIBLE_PLAYBOOK = cd ansible && uv run ansible-playbook
+ifeq ($(USUARIO),bootstrap)
+ANSIBLE_ACESSO = -e acesso_usuario=bootstrap -e acesso_chave=id_ed25519
+endif
+LIMITE ?= canario
+
+ansible-deps:  ## Ansible e linters com versão travada (uv.lock) + coleções
+	cd ansible && uv sync --group dev && uv run ansible-galaxy collection install -r requirements.yml
+
+ansible-lint:  ## syntax-check + ansible-lint (profile production) + yamllint
+	$(ANSIBLE_PLAYBOOK) --syntax-check playbooks/*.yml
+	cd ansible && uv run ansible-lint && uv run yamllint .
+
+ansible-molecule:  ## testa as roles que podem trancar alguém fora (contêiner, sem VM)
+	cd ansible/roles/usuario_deployer && uv run molecule test
+	cd ansible/roles/ssh && uv run molecule test
+
+ansible-canario:  ## 1º passo: controller(s) + o nó canário
+	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'controllers,canario' $(ANSIBLE_ACESSO)
+
+ansible-verificar:  ## checagem só leitura (LIMITE=canario por padrão; LIMITE=cluster para todos)
+	$(ANSIBLE_PLAYBOOK) playbooks/verificar.yml --limit '$(LIMITE)'
+
+ansible-resto:  ## depois do canário verificado: o resto, em lotes que se verificam sozinhos
+	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'cluster:!canario' $(ANSIBLE_ACESSO)

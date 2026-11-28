@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Verificação só leitura do nó (critério de "seguir" do fluxo canário)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+dependencies: []

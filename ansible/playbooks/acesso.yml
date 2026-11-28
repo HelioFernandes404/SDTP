@@ -1,0 +1,36 @@
+---
+# Acesso seguro, em três passos, para nunca trancar a automação para fora:
+#   1. cria deployer + contas nominais (ainda com senha/root liberados, se for o caso);
+#   2. NOVA conexão como deployer: ping + sudo. Falhou? para aqui, nada foi endurecido;
+#   3. endurece o sshd.
+# Importado por preparar_no.yml e saida.yml (acesso_alvo diz em quais hosts). Rodado sozinho,
+# sem acesso_alvo, não casa com nenhum host (falha segura: nunca "all" por engano).
+
+- name: Criar a conta de automação e as contas nominais
+  hosts: "{{ acesso_alvo | default('nenhum_host') }}"
+  become: true
+  roles:
+    - role: usuario_deployer
+
+- name: Testar o acesso novo (como deployer) antes de endurecer o SSH
+  hosts: "{{ acesso_alvo | default('nenhum_host') }}"
+  gather_facts: false
+  vars:
+    ansible_user: "{{ usuario_deployer_nome }}"
+    ansible_ssh_private_key_file: "{{ lab_ssh_dir }}/deployer_ed25519"
+  tasks:
+    - name: Conectar como deployer
+      ansible.builtin.ping:
+
+    - name: Conferir o sudo do deployer
+      ansible.builtin.command: id -u
+      become: true
+      register: acesso_id
+      changed_when: false
+      failed_when: acesso_id.stdout != '0'
+
+- name: Endurecer o SSH (sem senha, sem root)
+  hosts: "{{ acesso_alvo | default('nenhum_host') }}"
+  become: true
+  roles:
+    - role: ssh
