@@ -19,7 +19,8 @@ VIRSH=(virsh -q -c "$LIBVIRT_URI")
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mERRO:\033[0m %s\n' "$*" >&2; exit 1; }
 
-nodes() { echo "$NODES" | awk 'NF==5'; }
+# Colunas: nome vcpus ram disco mac ip mac_wan
+nodes() { echo "$NODES" | awk 'NF==7'; }
 
 need() {
   for c in virsh virt-install qemu-img xorriso curl sha256sum ssh-keygen; do
@@ -27,39 +28,66 @@ need() {
   done
 }
 
+# Chaves exclusivas do lab (fora do git): id_ed25519 = usuário de entrega (bootstrap);
+# deployer e pessoa_exemplo = "chaves da equipe" que o Ansible (Parte 4) autoriza nos nós.
 ensure_key() {
-  [[ -f "$KEY" ]] && return
-  log "gerando chave SSH exclusiva do lab em $KEY"
+  local f
   mkdir -p "$(dirname "$KEY")"
-  ssh-keygen -q -t ed25519 -N '' -C "desafio-lab" -f "$KEY"
+  for f in "$KEY" "$(dirname "$KEY")/deployer_ed25519" "$(dirname "$KEY")/pessoa_exemplo_ed25519"; do
+    [[ -f "$f" ]] && continue
+    log "gerando chave SSH do lab em $f"
+    ssh-keygen -q -t ed25519 -N '' -C "desafio-lab-$(basename "$f" _ed25519)" -f "$f"
+  done
 }
 
 BRIDGE=$(sed -n "s/.*<bridge name='\([^']*\)'.*/\1/p" "$HERE/libvirt/$NET_NAME.xml")
+wan_bridge() { "${VIRSH[@]}" net-dumpxml "$WAN_NET" | sed -n "s/.*<bridge name='\([^']*\)'.*/\1/p"; }
 
 # Hosts com ufw (ex.: Omarchy) bloqueiam DHCP/DNS/forward em bridges novas;
 # sem isso as VMs sobem mas nunca recebem IP.
 check_firewall() {
   systemctl is-active -q ufw 2>/dev/null || return 0
-  grep -q -- "-i $BRIDGE -j ACCEPT" /etc/ufw/user.rules 2>/dev/null && return 0
-  cat >&2 <<EOF
-AVISO: ufw ativo e sem regra para a bridge $BRIDGE. As VMs não vão pegar IP.
+  local b falta=0
+  for b in "$BRIDGE" "$(wan_bridge)"; do
+    grep -q -- "-i $b -j ACCEPT" /etc/ufw/user.rules 2>/dev/null && continue
+    falta=1
+    cat >&2 <<EOF
+AVISO: ufw ativo e sem regra para a bridge $b. As VMs não vão pegar IP.
        Libere uma vez com:
-         sudo ufw allow in on $BRIDGE
-         sudo ufw route allow in on $BRIDGE
-         sudo ufw route allow out on $BRIDGE
+         sudo ufw allow in on $b
+         sudo ufw route allow in on $b
+         sudo ufw route allow out on $b
 EOF
-  return 1
+  done
+  return "$falta"
 }
 
+net_active() { [[ "$("${VIRSH[@]}" net-info "$1" | awk '/^Active:/{print $2}')" == "yes" ]]; }
+
 ensure_network() {
+  # O lab antigo tinha a desafio-net com NAT; a definição do arquivo (isolada) precisa vencer.
+  # Redefine se a rede existente ainda tem <forward> e nenhuma VM está ligada.
+  if "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null \
+     && "${VIRSH[@]}" net-dumpxml --inactive "$NET_NAME" | grep -q '<forward' \
+     && ! grep -v '^ *<!--' "$HERE/libvirt/$NET_NAME.xml" | grep -q '<forward'; then
+    if net_active "$NET_NAME"; then
+      "${VIRSH[@]}" list --name | grep -q . && die "a rede $NET_NAME mudou (agora isolada); rode 'make down' e depois 'make up'"
+      "${VIRSH[@]}" net-destroy "$NET_NAME" >/dev/null
+    fi
+    log "redefinindo rede $NET_NAME (agora isolada, sem saída para a internet)"
+    "${VIRSH[@]}" net-undefine "$NET_NAME" >/dev/null
+  fi
   if ! "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null; then
     log "definindo rede $NET_NAME"
     "${VIRSH[@]}" net-define "$HERE/libvirt/$NET_NAME.xml" >/dev/null
   fi
-  if [[ "$("${VIRSH[@]}" net-info "$NET_NAME" | awk '/^Active:/{print $2}')" != "yes" ]]; then
-    log "iniciando rede $NET_NAME"
-    "${VIRSH[@]}" net-start "$NET_NAME" >/dev/null
-  fi
+  local n
+  for n in "$NET_NAME" "$WAN_NET"; do
+    "${VIRSH[@]}" net-info "$n" &>/dev/null || die "rede $n não existe no libvirt"
+    net_active "$n" && continue
+    log "iniciando rede $n"
+    "${VIRSH[@]}" net-start "$n" >/dev/null
+  done
 }
 
 # Envia um arquivo local para um volume do pool (cria o volume se não existir).
@@ -88,35 +116,44 @@ ensure_base_image() {
 }
 
 make_seed() {
-  local name=$1 dir="$CACHE/seed-$1"
+  local name=$1 mac=$2 wan_mac=$3 dir="$CACHE/seed-$1"
   mkdir -p "$dir"
   sed -e "s|__HOSTNAME__|$name|g" \
       -e "s|__BOOT_USER__|$BOOT_USER|g" \
       -e "s|__SSH_PUBKEY__|$(cat "$KEY.pub")|g" \
       "$HERE/cloud-init/user-data.tpl" > "$dir/user-data"
   printf 'instance-id: %s\nlocal-hostname: %s\n' "$name" "$name" > "$dir/meta-data"
-  xorriso -as mkisofs -quiet -V cidata -J -r -o "$dir/seed.iso" "$dir/user-data" "$dir/meta-data" 2>/dev/null
+  local files=("$dir/user-data" "$dir/meta-data")
+  rm -f "$dir/network-config"
+  if [[ "$wan_mac" != "-" ]]; then
+    sed -e "s|__LAN_MAC__|$mac|g" -e "s|__WAN_MAC__|$wan_mac|g" \
+        "$HERE/cloud-init/network-config-wan.tpl" > "$dir/network-config"
+    files+=("$dir/network-config")
+  fi
+  xorriso -as mkisofs -quiet -V cidata -J -r -o "$dir/seed.iso" "${files[@]}" 2>/dev/null
   echo "$dir/seed.iso"
 }
 
 create_vm() {
-  local name=$1 cpus=$2 ram=$3 mac=$4
+  local name=$1 cpus=$2 ram=$3 disk=$4 mac=$5 wan_mac=$6
   if "${VIRSH[@]}" dominfo "$name" &>/dev/null; then
     log "$name já existe; garantindo que está ligada"
     [[ "$("${VIRSH[@]}" domstate "$name")" == "running" ]] || "${VIRSH[@]}" start "$name" >/dev/null
     return
   fi
-  log "criando $name ($cpus vCPU, ${ram} MiB, $DISK_SIZE)"
-  "${VIRSH[@]}" vol-create-as "$POOL" "$name.qcow2" "$DISK_SIZE" --format qcow2 \
+  log "criando $name ($cpus vCPU, ${ram} MiB, $disk)"
+  "${VIRSH[@]}" vol-create-as "$POOL" "$name.qcow2" "$disk" --format qcow2 \
     --backing-vol "$BASE_VOL" --backing-vol-format qcow2 >/dev/null
-  upload_vol "$(make_seed "$name")" "$name-seed.iso" raw
+  upload_vol "$(make_seed "$name" "$mac" "$wan_mac")" "$name-seed.iso" raw
+  local wan=()
+  [[ "$wan_mac" == "-" ]] || wan=(--network "network=$WAN_NET,mac=$wan_mac,model=virtio")
 
   virt-install --connect "$LIBVIRT_URI" --noautoconsole --quiet \
     --name "$name" --vcpus "$cpus" --memory "$ram" \
     --osinfo ubuntu24.04 --import \
     --disk "vol=$POOL/$name.qcow2,bus=virtio" \
     --disk "vol=$POOL/$name-seed.iso,device=cdrom" \
-    --network "network=$NET_NAME,mac=$mac,model=virtio" \
+    --network "network=$NET_NAME,mac=$mac,model=virtio" "${wan[@]}" \
     --channel unix,target.type=virtio,target.name=org.qemu.guest_agent.0 \
     --graphics none --console pty,target.type=serial
 }
@@ -139,11 +176,14 @@ SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 write_inventory() {
   {
     echo "# Gerado por bootstrap/bootstrap.sh — não editar à mão."
+    echo "[saida]"
+    nodes | awk '$7 != "-" {print $1" ansible_host="$6}'
+    echo
     echo "[controllers]"
-    nodes | awk '$1 ~ /-cp[0-9]+$/ {print $1" ansible_host="$5}'
+    nodes | awk '$1 ~ /-cp[0-9]+$/ {print $1" ansible_host="$6}'
     echo
     echo "[workers]"
-    nodes | awk '$1 ~ /-w[0-9]+$/ {print $1" ansible_host="$5}'
+    nodes | awk '$1 ~ /-w[0-9]+$/ {print $1" ansible_host="$6}'
     echo
     echo "[all:vars]"
     echo "ansible_user=$BOOT_USER"
@@ -156,8 +196,10 @@ write_inventory() {
 cmd_up() {
   need; check_firewall || die "ajuste o firewall e rode de novo"
   ensure_key; ensure_network; ensure_base_image
-  while read -r name cpus ram mac _; do create_vm "$name" "$cpus" "$ram" "$mac"; done < <(nodes)
-  while read -r name _ _ _ ip; do wait_ssh "$name" "$ip"; done < <(nodes)
+  while read -r name cpus ram disk mac _ wan_mac; do
+    create_vm "$name" "$cpus" "$ram" "$disk" "$mac" "$wan_mac"
+  done < <(nodes)
+  while read -r name _ _ _ _ ip _; do wait_ssh "$name" "$ip"; done < <(nodes)
   write_inventory
   cmd_status
 }
@@ -192,14 +234,14 @@ cmd_destroy() {
 
 cmd_status() {
   printf '%-14s %-10s %s\n' VM ESTADO IP
-  while read -r name _ _ _ ip; do
+  while read -r name _ _ _ _ ip _; do
     printf '%-14s %-10s %s\n' "$name" "$("${VIRSH[@]}" domstate "$name" 2>/dev/null || echo ausente)" "$ip"
   done < <(nodes)
 }
 
 cmd_ssh() {
   local target=${1:?informe a VM, ex: desafio-cp1}; shift || true
-  local ip; ip=$(nodes | awk -v n="$target" '$1==n {print $5}')
+  local ip; ip=$(nodes | awk -v n="$target" '$1==n {print $6}')
   [[ -n "$ip" ]] || die "VM '$target' não está em config.env"
   exec ssh "${SSH_OPTS[@]/BatchMode=yes/BatchMode=no}" "$BOOT_USER@$ip" "$@"
 }
