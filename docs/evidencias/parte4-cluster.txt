@@ -1,30 +1,30 @@
 # nós e pods (k0s kubectl)
 NAME         STATUS   ROLES    AGE     VERSION       INTERNAL-IP      EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
-desafio-w1   Ready    <none>   6m49s   v1.36.6+k0s   192.168.150.21   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
-desafio-w2   Ready    <none>   4m3s    v1.36.6+k0s   192.168.150.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
+desafio-w1   Ready    <none>   10m     v1.36.6+k0s   192.168.150.21   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
+desafio-w2   Ready    <none>   6m59s   v1.36.6+k0s   192.168.150.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-147-generic (amd64)   containerd://2.3.6
 
 NAMESPACE            NAME                                                READY   STATUS    RESTARTS   AGE
-cert-manager         cert-manager-55bb6b47cf-5qddm                       1/1     Running   0          7m18s
-cert-manager         cert-manager-cainjector-7c84589448-dq527            1/1     Running   0          7m18s
-cert-manager         cert-manager-webhook-7949787cd9-65dcp               1/1     Running   0          7m18s
-external-secrets     external-secrets-86d6ff5b8c-fvpfv                   1/1     Running   0          7m17s
-external-secrets     external-secrets-cert-controller-56c6d7984f-t5p7t   1/1     Running   0          7m17s
-external-secrets     external-secrets-webhook-85b48984b9-mdfs8           1/1     Running   0          7m17s
-kube-system          coredns-7c5b856895-6mc4m                            1/1     Running   0          3m57s
-kube-system          coredns-7c5b856895-cf6jq                            1/1     Running   0          3m57s
-kube-system          konnectivity-agent-5x56c                            1/1     Running   0          4m3s
-kube-system          konnectivity-agent-fcjts                            1/1     Running   0          6m49s
-kube-system          kube-proxy-6dll6                                    1/1     Running   0          6m49s
-kube-system          kube-proxy-nd87j                                    1/1     Running   0          4m3s
-kube-system          kube-router-cjjrq                                   1/1     Running   0          6m49s
-kube-system          kube-router-djqkf                                   1/1     Running   0          4m3s
-kube-system          metrics-server-5749cd655b-jnmd8                     1/1     Running   0          7m17s
-local-path-storage   local-path-provisioner-54745b98cf-c2ppf             1/1     Running   0          2m55s
-openbao              openbao-0                                           1/1     Running   0          7m20s
-reloader             reloader-reloader-5568cf78f5-qpfg6                  1/1     Running   0          7m20s
-traefik              traefik-9bdnt                                       1/1     Running   0          6m23s
-traefik              traefik-ch2h6                                       1/1     Running   0          3m51s
+cert-manager         cert-manager-55bb6b47cf-qjhjc                       1/1     Running   0          11m
+cert-manager         cert-manager-cainjector-7c84589448-zkbpd            1/1     Running   0          11m
+cert-manager         cert-manager-webhook-7949787cd9-zc9mc               1/1     Running   0          11m
+external-secrets     external-secrets-86d6ff5b8c-7gr7z                   1/1     Running   0          11m
+external-secrets     external-secrets-cert-controller-56c6d7984f-4p2nd   1/1     Running   0          11m
+external-secrets     external-secrets-webhook-85b48984b9-khf8n           1/1     Running   0          11m
+kube-system          coredns-7c5b856895-dqvm5                            1/1     Running   0          6m54s
+kube-system          coredns-7c5b856895-ns29q                            1/1     Running   0          6m54s
+kube-system          konnectivity-agent-q5fn9                            1/1     Running   0          6m59s
+kube-system          konnectivity-agent-v9sln                            1/1     Running   0          10m
+kube-system          kube-proxy-45jtb                                    1/1     Running   0          6m59s
+kube-system          kube-proxy-rbq2b                                    1/1     Running   0          10m
+kube-system          kube-router-598rf                                   1/1     Running   0          10m
+kube-system          kube-router-67cks                                   1/1     Running   0          6m58s
+kube-system          metrics-server-5749cd655b-xfkvx                     1/1     Running   0          11m
+local-path-storage   local-path-provisioner-54745b98cf-xp4wr             1/1     Running   0          5m50s
+openbao              openbao-0                                           1/1     Running   0          11m
+reloader             reloader-reloader-5568cf78f5-ckw7g                  1/1     Running   0          11m
+traefik              traefik-r5zd8                                       1/1     Running   0          6m46s
+traefik              traefik-vhmps                                       1/1     Running   0          9m57s
 
 NAME         CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
-desafio-w1   165m         8%       818Mi           43%         
-desafio-w2   47m          2%       676Mi           36%         
+desafio-w1   156m         7%       1133Mi          60%         
+desafio-w2   57m          2%       519Mi           27%         
