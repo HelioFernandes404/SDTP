@@ -49,6 +49,7 @@ check_firewall() {
   systemctl is-active -q ufw 2>/dev/null || return 0
   local b falta=0
   for b in "$BRIDGE" "$(wan_bridge)"; do
+    [[ -n "$b" ]] || continue
     grep -q -- "-i $b -j ACCEPT" /etc/ufw/user.rules 2>/dev/null && continue
     falta=1
     cat >&2 <<EOF
@@ -69,6 +70,15 @@ net_diverge() {
   return 1
 }
 
+# Alguma VM DO LAB ligada? (outras VMs do host não importam)
+lab_rodando() {
+  local name
+  while read -r name _; do
+    [[ "$("${VIRSH[@]}" domstate "$name" 2>/dev/null)" == "running" ]] && return 0
+  done < <(nodes)
+  return 1
+}
+
 net_active() { [[ "$("${VIRSH[@]}" net-info "$1" | awk '/^Active:/{print $2}')" == "yes" ]]; }
 
 ensure_network() {
@@ -76,7 +86,7 @@ ensure_network() {
   # Redefine se a rede existente diverge nesses pontos e nenhuma VM está ligada.
   if "${VIRSH[@]}" net-info "$NET_NAME" &>/dev/null && net_diverge; then
     if net_active "$NET_NAME"; then
-      "${VIRSH[@]}" list --name | grep -q . && die "a definição da rede $NET_NAME mudou; rode 'make down' e depois 'make up'"
+      lab_rodando && die "a definição da rede $NET_NAME mudou; rode 'make down' e depois 'make up'"
       "${VIRSH[@]}" net-destroy "$NET_NAME" >/dev/null
     fi
     log "redefinindo rede $NET_NAME (isolada, gateway sem saída para a internet)"
@@ -193,28 +203,31 @@ cred_for() {
   die "nenhuma credencial do lab entra em $ip"
 }
 
+# Inventário de conferência do lab (o do Ansible da Parte 4 é ansible/inventory/lab_hosts.yml).
+# Cada VM com a credencial que entra nela agora: usuário de entrega antes da Parte 4, deployer depois.
 write_inventory() {
+  local grupo name ip cred
   {
     echo "# Gerado por bootstrap/bootstrap.sh — não editar à mão."
-    echo "[saida]"
-    nodes | awk '$7 != "-" {print $1" ansible_host="$6}'
-    echo
-    echo "[controllers]"
-    nodes | awk '$1 ~ /-cp[0-9]+$/ {print $1" ansible_host="$6}'
-    echo
-    echo "[workers]"
-    nodes | awk '$1 ~ /-w[0-9]+$/ {print $1" ansible_host="$6}'
-    echo
+    for grupo in saida controllers workers; do
+      echo "[$grupo]"
+      while read -r name ip; do
+        cred=$(cred_for "$ip")
+        echo "$name ansible_host=$ip ansible_user=${cred%%:*} ansible_ssh_private_key_file=${cred#*:}"
+      done < <(nodes | awk -v g="$grupo" '(g == "saida" && $7 != "-") || (g == "controllers" && $1 ~ /-cp[0-9]+$/) \
+                                          || (g == "workers" && $1 ~ /-w[0-9]+$/) {print $1, $6}')
+      echo
+    done
     echo "[all:vars]"
-    echo "ansible_user=$BOOT_USER"
-    echo "ansible_ssh_private_key_file=$KEY"
     echo "ansible_ssh_common_args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'"
   } > "$INVENTORY"
   log "inventário escrito em $INVENTORY"
 }
 
 cmd_up() {
-  need; check_firewall || die "ajuste o firewall e rode de novo"
+  need
+  "${VIRSH[@]}" net-info "$WAN_NET" &>/dev/null || die "rede $WAN_NET do libvirt não existe (a VM de saída usa ela como NAT); crie-a ou ajuste WAN_NET"
+  check_firewall || die "ajuste o firewall e rode de novo"
   ensure_key; ensure_network; ensure_base_image
   while read -r name cpus ram disk mac _ wan_mac; do
     create_vm "$name" "$cpus" "$ram" "$disk" "$mac" "$wan_mac"
