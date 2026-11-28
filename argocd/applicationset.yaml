@@ -1,0 +1,57 @@
+# EXEMPLO, NÃO APLICADO (D18): uma Application por pasta services/<svc>/<ambiente> do repo de estado.
+# Serviço novo = pasta nova no repo de estado; nenhum YAML do ArgoCD muda.
+#
+# Portão de produção (D18b): fica no repo de ESTADO, não aqui. A branch main do gitops é protegida:
+#   services/*/homologacao/  o CI do app grava a tag direto (merge automático do bot)
+#   services/*/producao/     o CI do app abre um PR; CODEOWNERS + revisão obrigatória = aprovação humana
+# Sem o PR aprovado, nada muda em main e o ArgoCD não tem o que sincronizar. O CI do app não tem
+# credencial de cluster nenhuma (só de push/PR no gitops).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://git.exemplo.local/plataforma/gitops.git
+        revision: main
+        directories:
+          - path: services/*/*
+  template:
+    metadata:
+      # services/contador/producao → contador-producao
+      name: '{{ index .path.segments 1 }}-{{ .path.basename }}'
+      labels:
+        service: '{{ index .path.segments 1 }}'
+        environment: '{{ .path.basename }}'
+    spec:
+      project: services
+      sources:
+        # Chart fixado numa tag (D17): mudar o chart não mexe em serviço nenhum até a versão subir aqui.
+        # Para migrar serviço a serviço (canário do chart), a versão sairia de um arquivo por pasta
+        # (generator git files) em vez de ser uma só para todos.
+        - repoURL: https://git.exemplo.local/plataforma/charts.git
+          path: charts/service
+          targetRevision: chart-v0.1.0
+          helm:
+            releaseName: '{{ index .path.segments 1 }}'
+            # Mesma ordem do scripts/deploy.sh: base do serviço → ambiente (a tag da imagem fica no
+            # values do ambiente, gravada pelo pipeline).
+            valueFiles:
+              - '$state/services/{{ index .path.segments 1 }}/values.yaml'
+              - '$state/{{ .path.path }}/values.yaml'
+        - repoURL: https://git.exemplo.local/plataforma/gitops.git
+          targetRevision: main
+          ref: state
+      destination:
+        name: '{{ .path.basename }}'                 # cluster registrado no ArgoCD com o nome do ambiente
+        namespace: '{{ index .path.segments 1 }}'    # namespace com quota já criado pela plataforma
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true   # mudança feita à mão no cluster volta para o que está no git
+        syncOptions:
+          - CreateNamespace=false

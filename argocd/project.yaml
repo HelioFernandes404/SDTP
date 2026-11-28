@@ -1,0 +1,31 @@
+# EXEMPLO, NÃO APLICADO (D18): como os serviços entrariam no ArgoCD com dezenas/centenas deles.
+# Os repositórios são hipotéticos (D18b): neste desafio tudo está num repo só; em produção seriam três:
+#   app     código + imagem (este repo sem charts/ e services/)
+#   charts  charts/service, tags chart-vX.Y.Z (time de plataforma)
+#   gitops  services/<svc>/<ambiente>/values.yaml: o ÚNICO lugar que o ArgoCD lê como estado
+# Mesmo limite da Role do deployer (D20): só os tipos que o chart cria, nada no nível do cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  description: Serviços migrados do Swarm, todos pelo chart genérico
+  sourceRepos:
+    - https://git.exemplo.local/plataforma/charts.git
+    - https://git.exemplo.local/plataforma/gitops.git
+  destinations:
+    - name: homologacao
+      namespace: "*"
+    - name: producao
+      namespace: "*"
+  clusterResourceWhitelist: []   # namespace, quota e RBAC são da plataforma (Ansible), não do serviço
+  namespaceResourceWhitelist:
+    - { group: "", kind: ServiceAccount }
+    - { group: "", kind: Service }
+    - { group: "", kind: PersistentVolumeClaim }
+    - { group: apps, kind: Deployment }
+    - { group: networking.k8s.io, kind: Ingress }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: cert-manager.io, kind: Certificate }
+    - { group: external-secrets.io, kind: ExternalSecret }
