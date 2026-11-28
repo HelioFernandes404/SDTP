@@ -1,0 +1,21 @@
+---
+- name: Restart squid
+  listen: Restart squid
+  ansible.builtin.systemd_service:
+    name: squid
+    state: restarted
+
+# prepare regenera a configuração dos contêineres a partir do harbor.yml. Na primeira instalação
+# o install.sh já fez isso: o handler só age se o Harbor já existia.
+- name: Regenerate and restart Harbor
+  listen: Reapply Harbor
+  ansible.builtin.shell: |
+    set -e
+    test -f docker-compose.yml || exit 0
+    ./prepare
+    docker compose down
+    docker compose up -d
+  args:
+    chdir: "{{ egress_harbor_dir }}"
+    executable: /bin/bash
+  changed_when: true

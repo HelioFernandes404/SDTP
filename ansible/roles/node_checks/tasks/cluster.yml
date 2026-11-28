@@ -1,0 +1,75 @@
+---
+# Nó do cluster: k0s, pré-requisitos, Ready, pods do sistema, charts e rede restrita.
+# Critério de "pode seguir" do fluxo canário: se qualquer item falha, o lote falha e o rollout para.
+- name: Verify the cluster node
+  when: inventory_hostname in groups['cluster']
+  become: true
+  block:
+    - name: Read the services
+      ansible.builtin.service_facts:
+
+    - name: Check that the k0s service is active
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['k0s' ~ node_checks_k0s_role ~ '.service'].state | default('') == 'running'
+        quiet: true
+
+    - name: Check k0s prerequisites (k0s sysinfo)
+      ansible.builtin.command: "{{ node_checks_k0s_binary }} sysinfo --controller={{ node_checks_k0s_role == 'controller' }}"
+      register: node_checks_sysinfo
+      changed_when: false
+      failed_when: node_checks_sysinfo.rc != 0 or 'rejected' in node_checks_sysinfo.stdout
+
+    # O k0s não tenta de novo um chart que falhou (ex.: domínio fora da allowlist do proxy) até o
+    # controller reiniciar: chart quebrado fica parado em silêncio se ninguém olhar. Delegada ao
+    # controller: roda também no portão do canário e em cada lote de workers.
+    - name: Platform charts (k0s extensions.helm) have no errors
+      ansible.builtin.command: >-
+        {{ node_checks_k0s_binary }} kubectl -n kube-system get charts.helm.k0sproject.io
+        -o 'jsonpath={range .items[*]}{.metadata.name}={.status.error}{"\n"}{end}'
+      delegate_to: "{{ node_checks_controller }}"
+      vars:
+        ansible_user: "{{ node_checks_controller_user }}"
+        ansible_ssh_private_key_file: "{{ node_checks_controller_key }}"
+      run_once: true
+      register: node_checks_charts
+      changed_when: false
+      failed_when: node_checks_charts.stdout_lines | select('search', '=.+') | list | length > 0
+
+    - name: Node is Ready in the cluster
+      ansible.builtin.command: >-
+        {{ node_checks_k0s_binary }} kubectl get node {{ ansible_facts.hostname | default(inventory_hostname) }}
+        -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
+      delegate_to: "{{ node_checks_controller }}"
+      vars:
+        ansible_user: "{{ node_checks_controller_user }}"
+        ansible_ssh_private_key_file: "{{ node_checks_controller_key }}"
+      register: node_checks_node
+      changed_when: false
+      failed_when: node_checks_node.stdout != 'True'
+      when: node_checks_k0s_role == 'worker'
+
+    # Nó Ready não garante rede de pods: o kube-router pode estar em CrashLoop com o nó Ready.
+    - name: System pods running on the node (CNI, kube-proxy, konnectivity)
+      ansible.builtin.command: >-
+        {{ node_checks_k0s_binary }} kubectl get pods -n kube-system --no-headers
+        --field-selector spec.nodeName={{ ansible_facts.hostname | default(inventory_hostname) }}
+        -o 'custom-columns=NOME:.metadata.name,PRONTO:.status.containerStatuses[*].ready'
+      delegate_to: "{{ node_checks_controller }}"
+      vars:
+        ansible_user: "{{ node_checks_controller_user }}"
+        ansible_ssh_private_key_file: "{{ node_checks_controller_key }}"
+      register: node_checks_pods
+      changed_when: false
+      until: node_checks_pods.stdout_lines | length > 0 and (node_checks_pods.stdout_lines | select('search', 'false|<none>') | list | length == 0)
+      retries: 24
+      delay: 5
+      when: node_checks_k0s_role == 'worker'
+
+    - name: No direct internet access (restricted network)
+      ansible.builtin.uri:
+        url: "{{ node_checks_external_url }}"
+        timeout: 5
+        use_proxy: false
+      register: node_checks_internet
+      failed_when: node_checks_internet.status | default(-1) > 0

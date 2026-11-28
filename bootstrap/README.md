@@ -6,7 +6,7 @@ os nós do cluster não têm rota para a internet; só a VM de saída (proxy + m
 
 | VM            | papel                                    | IP                              |
 |---------------|------------------------------------------|---------------------------------|
-| desafio-saida | proxy (squid) + mirror (Harbor), 4 GiB   | 192.168.150.5 + NAT (`default`) |
+| desafio-egress | proxy (squid) + mirror (Harbor), 4 GiB   | 192.168.150.5 + NAT (`default`) |
 | desafio-cp1   | controller k0s                           | 192.168.150.11                  |
 | desafio-w1    | worker (canário)                         | 192.168.150.21                  |
 | desafio-w2    | worker                                   | 192.168.150.22                  |
@@ -43,7 +43,7 @@ ansible -i inventory.ini all -m ping
 
 # rede restrita: o nó NÃO sai para a internet; a VM de saída sai
 ./bootstrap.sh ssh desafio-w1    'curl -sI --max-time 5 https://github.com || echo SEM-INTERNET'
-./bootstrap.sh ssh desafio-saida 'curl -sI --max-time 5 https://github.com | head -1'
+./bootstrap.sh ssh desafio-egress 'curl -sI --max-time 5 https://github.com | head -1'
 
 # baseline inseguro do SSH (antes da Parte 4): espera-se "yes" nas três linhas
 ansible -i inventory.ini all -b -m shell \
@@ -71,6 +71,6 @@ ansible -i inventory.ini all -b -m shell \
   pelo Ansible, via proxy.
 - **Overlay qcow2** sobre uma imagem base única: cada VM nasce em segundos e ocupa pouco disco.
 - **Chaves SSH exclusivas do lab** (`.ssh/`, fora do git): `id_ed25519` (usuário de entrega
-  `bootstrap`), `deployer_ed25519` e `pessoa_exemplo_ed25519` ("chaves da equipe" que o Ansible
+  `bootstrap`), `deployer_ed25519` e `example_person_ed25519` ("chaves da equipe" que o Ansible
   autoriza). Nenhuma chave pessoal é injetada.
 - **Shell + virt-install em vez de Terraform/Vagrant:** menos dependências e cada linha é explicável.

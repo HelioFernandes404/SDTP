@@ -1,10 +1,10 @@
 .PHONY: up down destroy status inventory ssh
 
-up:        ## cria rede, baixa imagem, sobe as VMs e gera o inventário
+up:        ## create network, fetch image, start the VMs and write the inventory
 	./bootstrap.sh up
-down:      ## desliga as VMs (mantém discos)
+down:      ## shut down the VMs (keeps disks)
 	./bootstrap.sh down
-destroy:   ## remove VMs, discos e rede do lab
+destroy:   ## remove the lab VMs, disks and network
 	./bootstrap.sh destroy
 status:
 	./bootstrap.sh status

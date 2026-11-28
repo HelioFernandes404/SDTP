@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: desafio-devops
-  description: Instala k0s (controller e workers) com binário fixo, token curto e mirror de imagens
+  description: Install k0s (controller and workers) with a pinned binary, short-lived join token and image mirror
   license: MIT
   min_ansible_version: "2.19"
   platforms:

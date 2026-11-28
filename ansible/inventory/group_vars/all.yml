@@ -1,39 +1,39 @@
 ---
-# Conexão padrão: a conta de automação criada pela role usuario_deployer.
+# Conexão padrão: a conta de automação criada pela role deploy_user.
 # Servidor recém-entregue (ainda sem deployer): cada play detecta sozinho, host a host, e entra com o
-# usuário de entrega (playbooks/tarefas/conexao.yml). Frota mista funciona numa passada só.
-usuario_deployer_nome: deployer
+# usuário de entrega (playbooks/tasks/connection.yml). Frota mista funciona numa passada só.
+deploy_user_name: deployer
 lab_ssh_dir: "{{ playbook_dir }}/../../bootstrap/.ssh"
 lab_pki_dir: "{{ playbook_dir }}/../../bootstrap/.pki"
-deployer_chave: "{{ lab_ssh_dir }}/deployer_ed25519"
-ansible_user: "{{ usuario_deployer_nome }}"
-ansible_ssh_private_key_file: "{{ deployer_chave }}"
+deploy_user_key: "{{ lab_ssh_dir }}/deployer_ed25519"
+ansible_user: "{{ deploy_user_name }}"
+ansible_ssh_private_key_file: "{{ deploy_user_key }}"
 # known_hosts só do lab (apagado no make destroy): a chave de host é conferida enquanto o lab existe e o
 # known_hosts pessoal de quem roda não é tocado. Em produção: known_hosts gerenciado (ou certificados SSH).
 ansible_ssh_common_args: "-o UserKnownHostsFile={{ lab_ssh_dir }}/known_hosts -o StrictHostKeyChecking=accept-new"
 # Usuário de entrega do fornecedor/datacenter (no lab, o do cloud-init). Removido na mesma passada.
-usuario_entrega: bootstrap
-usuario_entrega_chave: "{{ lab_ssh_dir }}/id_ed25519"
+delivery_user: bootstrap
+delivery_user_key: "{{ lab_ssh_dir }}/id_ed25519"
 
-# --- usuario_deployer ---
+# --- deploy_user ---
 # Chaves públicas lidas de arquivos do lab (fora do git). Em produção: chaves reais da equipe.
-usuario_deployer_chaves_publicas:
+deploy_user_public_keys:
   - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/deployer_ed25519.pub') }}"
 # Contas nominais: no repositório público só nomes fictícios.
-usuario_deployer_pessoas:
-  - nome: pessoa_exemplo
-    chaves_publicas:
-      - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/pessoa_exemplo_ed25519.pub') }}"
+deploy_user_people:
+  - name: example_person
+    public_keys:
+      - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/example_person_ed25519.pub') }}"
 # Revogação explícita: conta que saiu da lista de pessoas entra aqui (state: absent).
 # Usuário de entrega: removido na mesma passada, depois que a conexão já é a do deployer.
-usuario_deployer_contas_removidas:
-  - "{{ usuario_entrega }}"
-usuario_deployer_sudoers_removidos:
+deploy_user_revoked_accounts:
+  - "{{ delivery_user }}"
+deploy_user_revoked_sudoers:
   - /etc/sudoers.d/90-cloud-init-users
-usuario_deployer_grupo_sudo: ops
+deploy_user_sudo_group: ops
 
 # --- rede restrita: a VM de saída é o único caminho para fora (proxy) e o mirror de imagens.
-rede_restrita_proxy: http://192.168.150.5:3128
+restricted_network_proxy: http://192.168.150.5:3128
 # Quem NÃO passa pelo proxy: rede do lab, redes do cluster e nomes internos (ex.: um mirror de artefatos).
-rede_restrita_no_proxy: localhost,127.0.0.1,192.168.150.0/24,10.244.0.0/16,10.96.0.0/12,.svc,.cluster.local,.desafio.local
-rede_restrita_harbor: desafio-saida.desafio.local
+restricted_network_no_proxy: localhost,127.0.0.1,192.168.150.0/24,10.244.0.0/16,10.96.0.0/12,.svc,.cluster.local,.desafio.local
+registry_mirror_host: desafio-egress.desafio.local

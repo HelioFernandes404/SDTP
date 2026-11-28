@@ -1,0 +1,37 @@
+---
+# Acesso seguro, numa passada só e nesta ordem, para nunca trancar a automação para fora:
+#   1. cria deployer + contas nominais (conectado como deployer ou, em nó novo, como o usuário de entrega);
+#   2. NOVA conexão como deployer: login + sudo. Falhou? para aqui, nada foi endurecido nem removido;
+#   3. passa a conectar como deployer;
+#   4. endurece o sshd e remove o usuário de entrega (já não é a conexão atual).
+- name: Create the automation account and the named accounts
+  ansible.builtin.include_role:
+    name: deploy_user
+
+# ssh local, e não a conexão do Ansible: em nó novo o conexao.yml fez set_fact ansible_user=entrega, e
+# set_fact vence vars de bloco/task. Um teste "como deployer" pela conexão do Ansible rodaria como o
+# usuário de entrega e passaria sem testar nada (achado do code-review).
+- name: Test deployer login and sudo on a new connection before hardening SSH
+  ansible.builtin.command: >-
+    ssh -o BatchMode=yes -o ConnectTimeout=10 {{ ansible_ssh_common_args }}
+    -i {{ deploy_user_key }} -p {{ ansible_port | default(22) }}
+    {{ deploy_user_name }}@{{ ansible_host }} sudo -n id -u
+  delegate_to: localhost
+  become: false
+  register: access_check
+  changed_when: false
+  failed_when: access_check.rc != 0 or access_check.stdout | trim != '0'
+
+- name: From here on, connect as the deployer
+  ansible.builtin.set_fact:
+    ansible_user: "{{ deploy_user_name }}"
+    ansible_ssh_private_key_file: "{{ deploy_user_key }}"
+
+- name: Harden SSH (no password, no root)
+  ansible.builtin.include_role:
+    name: ssh_hardening
+
+- name: Revoke the delivery user and removed accounts
+  ansible.builtin.include_role:
+    name: deploy_user
+    tasks_from: revoke

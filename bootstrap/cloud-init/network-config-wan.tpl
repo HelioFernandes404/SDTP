@@ -1,4 +1,4 @@
-# Rede da desafio-saida (2 placas). Só a WAN dá rota padrão e DNS; a placa do lab
+# Rede da desafio-egress (2 placas). Só a WAN dá rota padrão e DNS; a placa do lab
 # não instala rota (a desafio-net isolada não tem gateway, mas fica explícito).
 version: 2
 ethernets:

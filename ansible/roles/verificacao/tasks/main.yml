@@ -1,8 +1,0 @@
----
-# Só leitura: pode rodar quantas vezes quiser. É o mesmo critério no make ansible-verificar
-# e no fim de cada lote do make ansible-resto.
-- name: Acesso (SSH e sudo)
-  ansible.builtin.import_tasks: ssh.yml
-
-- name: Cluster
-  ansible.builtin.import_tasks: cluster.yml

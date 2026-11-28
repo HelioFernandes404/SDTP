@@ -1,0 +1,17 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the effective sshd settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_hardening_check
+      changed_when: false
+
+    - name: Password and root login off even with the insecure baseline present
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in ssh_hardening_check.stdout_lines"
+          - "'kbdinteractiveauthentication no' in ssh_hardening_check.stdout_lines"
+          - "'permitrootlogin no' in ssh_hardening_check.stdout_lines"
+          - "'loglevel VERBOSE' in ssh_hardening_check.stdout_lines"

@@ -1,0 +1,89 @@
+---
+# Harbor: mirror de imagens (proxy cache) com HTTPS da CA do lab.
+- name: Install docker (this VM reaches the internet through NAT)
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# ------------------------------------------------------------------ Harbor
+- name: Keep docker running
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+# Instalador "online" (as imagens do Harbor vêm do Docker Hub, esta VM tem saída). Numa rede
+# totalmente fechada: instalador offline (tgz com as imagens), mesmo fluxo.
+- name: Download the Harbor installer (pinned sha256)
+  ansible.builtin.get_url:
+    url: "{{ egress_harbor_url }}"
+    dest: "/opt/harbor-online-installer-{{ egress_harbor_version }}.tgz"
+    checksum: "sha256:{{ egress_harbor_sha256 }}"
+    mode: "0644"
+
+- name: Unpack the installer
+  ansible.builtin.unarchive:
+    src: "/opt/harbor-online-installer-{{ egress_harbor_version }}.tgz"
+    dest: /opt
+    remote_src: true
+    creates: "{{ egress_harbor_dir }}/install.sh"
+
+- name: Create the Harbor certificate directory
+  ansible.builtin.file:
+    path: "{{ egress_harbor_tls_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Copy the Harbor certificate and key (issued by the lab CA)
+  ansible.builtin.copy:
+    src: "{{ lab_pki_dir }}/{{ item.file }}"
+    dest: "{{ egress_harbor_tls_dir }}/{{ item.file }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { file: ca.crt, mode: "0644" }
+    - { file: harbor.crt, mode: "0644" }
+    - { file: harbor.key, mode: "0600" }
+  notify: Reapply Harbor
+
+- name: Write the Harbor configuration
+  ansible.builtin.template:
+    src: harbor.yml.j2
+    dest: "{{ egress_harbor_dir }}/harbor.yml"
+    mode: "0600"
+  notify: Reapply Harbor
+
+# Antes do install: num Harbor que já existe, mudança de config/certificado é reaplicada aqui;
+# na primeira vez o handler não faz nada (ainda não há docker-compose.yml) e o install.sh cuida.
+- name: Apply pending Harbor changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Install Harbor (first time)
+  ansible.builtin.command: ./install.sh
+  args:
+    chdir: "{{ egress_harbor_dir }}"
+    creates: "{{ egress_harbor_dir }}/docker-compose.yml"
+
+- name: Install the unit that starts Harbor at boot, after docker
+  ansible.builtin.template:
+    src: harbor.service.j2
+    dest: /etc/systemd/system/harbor.service
+    mode: "0644"
+
+- name: Keep Harbor enabled and running
+  ansible.builtin.systemd_service:
+    name: harbor
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for Harbor
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/health"
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+    return_content: true
+  register: egress_harbor_health
+  until: egress_harbor_health.status == 200 and (egress_harbor_health.json.status | default('')) == 'healthy'
+  retries: 30
+  delay: 10

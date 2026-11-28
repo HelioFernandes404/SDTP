@@ -1,0 +1,21 @@
+---
+- name: Prepare an Ubuntu with the lab's insecure SSH
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install python and openssh-server
+      ansible.builtin.raw: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 openssh-server >/dev/null
+      changed_when: true
+
+    - name: Generate host keys and the sshd privilege separation directory
+      ansible.builtin.shell: ssh-keygen -A && mkdir -p /run/sshd
+      changed_when: true
+
+    - name: Plant the insecure baseline (the role's 00- must win over this 01-)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/01-lab-baseline-inseguro.conf
+        content: |
+          PasswordAuthentication yes
+          KbdInteractiveAuthentication yes
+          PermitRootLogin yes
+        mode: "0644"

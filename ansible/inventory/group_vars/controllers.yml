@@ -2,22 +2,22 @@
 # Plataforma do cluster (Parte 3, D5b): charts que o PRÓPRIO k0s instala e reconcilia (extensions.helm).
 # Versões fixas, declaradas por cluster no inventário (é aqui que um cluster regional teria as suas).
 # Rede restrita: os charts vêm pelo proxy (squid libera esses domínios); as imagens, pelo Harbor.
-k0s_helm_repositorios:
-  - { nome: traefik, url: "https://traefik.github.io/charts" }
-  - { nome: jetstack, url: "https://charts.jetstack.io" }
-  - { nome: external-secrets, url: "https://charts.external-secrets.io" }
-  - { nome: stakater, url: "https://stakater.github.io/stakater-charts" }
-  - { nome: openbao, url: "https://openbao.github.io/openbao-helm" }
+k0s_helm_repositories:
+  - { name: traefik, url: "https://traefik.github.io/charts" }
+  - { name: jetstack, url: "https://charts.jetstack.io" }
+  - { name: external-secrets, url: "https://charts.external-secrets.io" }
+  - { name: stakater, url: "https://stakater.github.io/stakater-charts" }
+  - { name: openbao, url: "https://openbao.github.io/openbao-helm" }
 
 k0s_helm_charts:
   # Ingress controller da stack original. DaemonSet com hostPort 80/443 nos workers = o routing mesh
   # do Swarm (qualquer worker responde). Sem Service LoadBalancer (o k0s não traz um).
-  - nome: traefik
+  - name: traefik
     chart: traefik/traefik
-    versao: 42.3.1
+    version: 42.3.1
     namespace: traefik
-    ordem: 1
-    valores:
+    order: 1
+    chart_values:
       deployment:
         kind: DaemonSet
       ports:
@@ -30,40 +30,40 @@ k0s_helm_charts:
       ingressClass:
         enabled: true
         isDefaultClass: true
-  - nome: cert-manager
+  - name: cert-manager
     chart: jetstack/cert-manager
-    versao: v1.21.3
+    version: v1.21.3
     namespace: cert-manager
-    ordem: 1
-    valores:
+    order: 1
+    chart_values:
       crds:
         enabled: true
-  - nome: external-secrets
+  - name: external-secrets
     chart: external-secrets/external-secrets
-    versao: 2.14.0
+    version: 2.14.0
     namespace: external-secrets
-    ordem: 1
-    valores:
+    order: 1
+    chart_values:
       installCRDs: true
-  - nome: reloader
+  - name: reloader
     chart: stakater/reloader
-    versao: 2.2.19
+    version: 2.2.19
     namespace: reloader
-    ordem: 1
+    order: 1
   # Cofre simulado do lab (D6b): modo dev = em memória, token raiz conhecido. Só lab.
-  - nome: openbao
+  - name: openbao
     chart: openbao/openbao
-    versao: 0.30.6
+    version: 0.30.6
     namespace: openbao
-    ordem: 1
-    valores:
+    order: 1
+    chart_values:
       injector:
         enabled: false
       server:
         dev:
           enabled: true
-          devRootToken: "{{ plataforma_openbao_token }}"
+          devRootToken: "{{ platform_openbao_token }}"
 
 # Gerados no primeiro uso, fora do git (bootstrap/.pki).
-plataforma_openbao_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/openbao-root.token', chars=['ascii_letters', 'digits'], length=32) }}"
-plataforma_contador_api_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/contador-api.token', chars=['ascii_letters', 'digits'], length=40) }}"
+platform_openbao_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/openbao-root.token', chars=['ascii_letters', 'digits'], length=32) }}"
+platform_app_api_token: "{{ lookup('ansible.builtin.password', lab_pki_dir ~ '/contador-api.token', chars=['ascii_letters', 'digits'], length=40) }}"

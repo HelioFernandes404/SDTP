@@ -1,0 +1,25 @@
+---
+- name: Require the lab secrets
+  ansible.builtin.assert:
+    that:
+      - platform_openbao_token | length >= 16
+      - platform_app_api_token | length >= 16
+    quiet: true
+
+# Divisão de responsabilidade: plataforma (Ingress, TLS, cofre, volume, quota) é do cluster e vem do
+# Ansible + k0s; o app (Parte 3) só instala o próprio chart e consome estes recursos pelo nome.
+- name: Platform manifests
+  ansible.builtin.import_tasks: manifests.yml
+
+- name: App secret in the simulated vault
+  ansible.builtin.import_tasks: secret_store.yml
+
+- name: Check that the issuer and the secret store are ready
+  ansible.builtin.command: >-
+    {{ platform_k0s_binary }} kubectl wait --for=condition=Ready --timeout=10s
+    clusterissuer/platform-ca clustersecretstore/openbao
+  register: platform_ready
+  until: platform_ready.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false

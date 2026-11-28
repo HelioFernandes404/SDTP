@@ -1,0 +1,34 @@
+---
+# VM de saída da rede restrita: acesso seguro + squid (allowlist) + Harbor (mirror de imagens).
+#   make ansible-egress   (servidor novo ou já preparado: a conexão é detectada sozinha)
+- name: Restricted network proxy and mirror
+  hosts: egress
+  become: true
+  gather_facts: false
+  tasks:
+    # Mesmo fluxo dos nós do cluster: a VM de saída também é um servidor e segue as mesmas regras de acesso.
+    - name: Choose the connection (deployer or delivery user)
+      ansible.builtin.import_tasks: tasks/connection.yml
+
+    - name: Secure access
+      ansible.builtin.import_tasks: tasks/access.yml
+
+    # A chave da CA nunca sai do controlador do Ansible.
+    - name: Generate the lab CA and the Harbor certificate (on the Ansible controller)
+      ansible.builtin.include_role:
+        name: lab_ca
+        apply:
+          delegate_to: localhost
+          become: false
+          run_once: true
+      vars:
+        lab_ca_certificates:
+          - name: harbor
+            sans:
+              - "DNS:{{ egress_harbor_hostname }}"
+              - "IP:{{ ansible_host }}"
+      run_once: true
+
+    - name: Configure squid and Harbor
+      ansible.builtin.include_role:
+        name: egress

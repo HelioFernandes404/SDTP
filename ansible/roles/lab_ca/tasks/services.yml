@@ -1,0 +1,69 @@
+---
+# Certificados de serviço emitidos pela CA (reemitidos se a CA mudou ou se estão perto de vencer).
+- name: Generate the service keys
+  community.crypto.openssl_privatekey:
+    path: "{{ lab_ca_dir }}/{{ item.name }}.key"
+    type: ECC
+    curve: secp256r1
+    mode: "0600"
+  loop: "{{ lab_ca_certificates }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check which service certificates exist
+  ansible.builtin.stat:
+    path: "{{ lab_ca_dir }}/{{ item.name }}.crt"
+  loop: "{{ lab_ca_certificates }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: lab_ca_service_files
+
+- name: Read the service certificate validity
+  community.crypto.x509_certificate_info:
+    path: "{{ lab_ca_dir }}/{{ item.item.name }}.crt"
+    valid_at:
+      renew: "{{ lab_ca_renew_before }}"
+  loop: "{{ lab_ca_service_files.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  register: lab_ca_service_info
+
+# Reemitir quando: perto de vencer OU os SANs pedidos mudaram (ex.: hostname trocado). O módulo de
+# emissão ignora a validade por padrão, e um certificado válido para o nome antigo ficaria no lugar.
+- name: Start the reissue list
+  ansible.builtin.set_fact:
+    lab_ca_renew_services: []
+
+- name: List service certificates to reissue (close to expiry or SANs changed)
+  ansible.builtin.set_fact:
+    lab_ca_renew_services: "{{ lab_ca_renew_services + [item.item.item.name] }}"
+  loop: "{{ lab_ca_service_info.results }}"
+  loop_control:
+    label: "{{ item.item.item.name }}"
+  when: not item.valid_at.renew or (item.subject_alt_name | sort) != (item.item.item.sans | sort)
+
+- name: Generate the service signing requests
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ lab_ca_dir }}/{{ item.name }}.key"
+    common_name: "{{ item.sans[0] | regex_replace('^[A-Z]+:', '') }}"
+    subject_alt_name: "{{ item.sans }}"
+    extended_key_usage: [serverAuth]
+  loop: "{{ lab_ca_certificates }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: lab_ca_service_csrs
+  changed_when: false
+
+- name: Issue the service certificates from the CA
+  community.crypto.x509_certificate:
+    path: "{{ lab_ca_dir }}/{{ item.item.name }}.crt"
+    csr_content: "{{ item.csr }}"
+    provider: ownca
+    ownca_path: "{{ lab_ca_dir }}/ca.crt"
+    ownca_privatekey_path: "{{ lab_ca_dir }}/ca.key"
+    ownca_not_after: "{{ lab_ca_cert_validity }}"
+    force: "{{ lab_ca_renew_ca or item.item.name in lab_ca_renew_services }}"
+    mode: "0644"
+  loop: "{{ lab_ca_service_csrs.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"

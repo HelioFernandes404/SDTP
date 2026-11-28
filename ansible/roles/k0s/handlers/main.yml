@@ -1,9 +1,9 @@
 ---
 # Os flush_handlers ficam depois do "k0s install": quando o handler roda, a unidade já existe
 # (na primeira instalação o restart só a inicia).
-- name: Reiniciar o serviço do k0s
-  listen: Reiniciar k0s
+- name: Restart the k0s service
+  listen: Restart k0s
   ansible.builtin.systemd_service:
-    name: "k0s{{ k0s_papel }}"
+    name: "k0s{{ k0s_role }}"
     state: restarted
     daemon_reload: true

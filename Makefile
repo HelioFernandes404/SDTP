@@ -13,7 +13,7 @@ VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
 .PHONY: image image-push image-test image-scan lint deploy release \
-        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto ansible-plataforma ansible-idempotencia lab-do-zero
+        ansible-deps ansible-lint ansible-molecule ansible-egress ansible-canary ansible-verify ansible-rollout ansible-platform ansible-idempotency lab-from-scratch
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -48,60 +48,60 @@ release:  ## cria e envia a tag vX.Y.Z calculada pelo cog (só da develop, com c
 	./scripts/release.sh
 
 # ---------------------------------------------------------------- Parte 4: Ansible (ansible/)
-# Fluxo com dezenas de nós: ansible-canario → ansible-verificar → ansible-resto.
+# Fluxo com dezenas de nós: ansible-canary → ansible-verify → ansible-rollout.
 # Servidor recém-entregue ou já preparado, tanto faz: cada host detecta com quem conectar (deployer ou
 # usuário de entrega) e fica pronto numa passada só. Frota mista funciona.
 ANSIBLE_PLAYBOOK = cd ansible && uv run ansible-playbook
-LIMITE ?= canario
+LIMIT ?= canary
 
-ansible-deps:  ## Ansible e linters com versão travada (uv.lock) + coleções
+ansible-deps:  ## install Ansible, linters and collections at locked versions (uv.lock)
 	cd ansible && uv sync --group dev && uv run ansible-galaxy collection install -r requirements.yml
 
-ansible-lint:  ## syntax-check + ansible-lint (profile production) + yamllint
+ansible-lint:  ## syntax-check + ansible-lint (production profile) + yamllint
 	$(ANSIBLE_PLAYBOOK) --syntax-check playbooks/*.yml
 	cd ansible && uv run ansible-lint && uv run yamllint .
 
-ansible-molecule:  ## testa as roles que podem trancar alguém fora (contêiner, sem VM)
-	cd ansible/roles/usuario_deployer && uv run molecule test
-	cd ansible/roles/ssh && uv run molecule test
+ansible-molecule:  ## test the roles that could lock someone out (container, no VM)
+	cd ansible/roles/deploy_user && uv run molecule test
+	cd ansible/roles/ssh_hardening && uv run molecule test
 
-ansible-saida:  ## VM de saída da rede restrita (squid + Harbor); antes dos nós
-	$(ANSIBLE_PLAYBOOK) playbooks/saida.yml
+ansible-egress:  ## egress VM of the restricted network (squid + Harbor); before the nodes
+	$(ANSIBLE_PLAYBOOK) playbooks/egress.yml
 
-ansible-canario:  ## 1º passo: controller(s) + o nó canário
-	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'controllers,canario'
+ansible-canary:  ## step 1: controller(s) + the canary node
+	$(ANSIBLE_PLAYBOOK) playbooks/prepare_nodes.yml --limit 'controllers,canary'
 
-ansible-verificar:  ## checagem só leitura (LIMITE=canario por padrão; LIMITE=cluster para todos)
-	$(ANSIBLE_PLAYBOOK) playbooks/verificar.yml --limit '$(LIMITE)'
+ansible-verify:  ## read-only checks (LIMIT=canary by default; LIMIT=cluster for all nodes)
+	$(ANSIBLE_PLAYBOOK) playbooks/verify.yml --limit '$(LIMIT)'
 
-ansible-resto:  ## depois do canário verificado: os demais workers (controllers já foram no canário), em lotes
-	$(ANSIBLE_PLAYBOOK) playbooks/preparar_no.yml --limit 'workers:!canario'
+ansible-rollout:  ## after the canary is verified: remaining workers, in self-verifying batches
+	$(ANSIBLE_PLAYBOOK) playbooks/prepare_nodes.yml --limit 'workers:!canary'
 
-ansible-plataforma:  ## issuers, cofre, local-path e namespace do app com quota (charts: k0s.yaml)
-	$(ANSIBLE_PLAYBOOK) playbooks/plataforma.yml
+ansible-platform:  ## issuers, secret store, local-path and app namespace with quota (charts: k0s.yaml)
+	$(ANSIBLE_PLAYBOOK) playbooks/platform.yml
 
 # bash + pipefail só neste alvo: sem isso o código de saída seria o do awk, e um playbook que falha
 # (failed/unreachable, ou parado antes do recap) passaria como "idempotente".
-ansible-idempotencia: SHELL := /bin/bash
-ansible-idempotencia: .SHELLFLAGS := -o pipefail -c
-ansible-idempotencia:  ## roda tudo de novo e FALHA se o playbook falhar ou se alguma task mudar algo
+ansible-idempotency: SHELL := /bin/bash
+ansible-idempotency: .SHELLFLAGS := -o pipefail -c
+ansible-idempotency:  ## run everything again; FAIL if the playbook fails or any task changes something
 	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml \
 	  | awk '{ print } \
 	         / changed=/ { recap = 1; for (i = 1; i <= NF; i++) { split($$i, kv, "="); \
-	           if ((kv[1] == "changed" || kv[1] == "failed" || kv[1] == "unreachable") && kv[2] > 0) ruim = 1 } } \
-	         END { if (!recap) { print "ERRO: o playbook não chegou ao PLAY RECAP"; exit 1 } \
-	               if (ruim) { print "ERRO: changed, failed ou unreachable > 0 acima"; exit 1 } \
-	               print "idempotente: changed=0, failed=0, unreachable=0 em todos os hosts" }'
+	           if ((kv[1] == "changed" || kv[1] == "failed" || kv[1] == "unreachable") && kv[2] > 0) bad = 1 } } \
+	         END { if (!recap) { print "ERROR: the playbook never reached PLAY RECAP"; exit 1 } \
+	               if (bad) { print "ERROR: changed, failed or unreachable > 0 above"; exit 1 } \
+	               print "idempotent: changed=0, failed=0, unreachable=0 on every host" }'
 
 # Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
 # As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas, como as da organização.
-lab-do-zero:  ## APAGA as VMs do lab e refaz tudo do zero (~30 min)
+lab-from-scratch:  ## DESTROY the lab VMs and rebuild everything from scratch (~12 min)
 	$(MAKE) -C bootstrap destroy
 	$(MAKE) -C bootstrap up
-	$(MAKE) ansible-saida
-	$(MAKE) ansible-canario
-	$(MAKE) ansible-verificar
-	$(MAKE) ansible-resto
-	$(MAKE) ansible-plataforma
-	$(MAKE) ansible-verificar LIMITE=cluster
-	$(MAKE) ansible-idempotencia
+	$(MAKE) ansible-egress
+	$(MAKE) ansible-canary
+	$(MAKE) ansible-verify
+	$(MAKE) ansible-rollout
+	$(MAKE) ansible-platform
+	$(MAKE) ansible-verify LIMIT=cluster
+	$(MAKE) ansible-idempotency

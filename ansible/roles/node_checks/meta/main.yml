@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Read-only node checks (the "go on" criterion of the canary flow)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+dependencies: []

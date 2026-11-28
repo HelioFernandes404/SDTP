@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: desafio-devops
+  description: Cluster platform through the k0s manifest deployer (issuers, secret store, volumes, app namespace with quota)
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - noble
+dependencies: []

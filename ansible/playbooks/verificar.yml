@@ -1,7 +1,0 @@
----
-# Só leitura. make ansible-verificar (LIMITE=canario por padrão).
-- name: Verificar os nós
-  hosts: all
-  gather_facts: true
-  roles:
-    - role: verificacao

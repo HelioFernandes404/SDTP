@@ -9,7 +9,7 @@ preparação dos nós com Ansible. Enunciado original em [`ENUNCIADO.md`](ENUNCI
 | 1 — Imagem | ✅ | [`Dockerfile`](Dockerfile), [`docker/entrypoint.sh`](docker/entrypoint.sh) |
 | 2 — Pipeline | ✅ | [`.gitlab-ci.yml`](.gitlab-ci.yml), [`.github/workflows/`](.github/workflows/), [`scripts/`](scripts/) |
 | 3 — Kubernetes | ⏳ | |
-| 4 — Ansible | ✅ | [`ansible/`](ansible/), alvos `make ansible-*` |
+| 4 — Ansible | ✅ | [`ansible/`](ansible/), targets `make ansible-*` |
 
 ---
 
@@ -196,7 +196,7 @@ e as imagens vêm de um mirror (Harbor). Tudo foi testado no lab de VMs ([`boots
                     internet
                        ▲  (só a VM de saída sai)
         ┌──────────────┴───────────────┐
-        │ desafio-saida                │  squid :3128 (allowlist de domínios)
+        │ desafio-egress                │  squid :3128 (allowlist de domínios)
         │                              │  Harbor :443 (proxy cache: docker.io, ghcr.io, quay.io, registry.k8s.io)
         └──────────────┬───────────────┘
                        │ desafio-net: gateway existe, mas não encaminha para fora (como um firewall)
@@ -212,19 +212,19 @@ make ansible-deps                       # Ansible, linters e coleções em vers�
 make -C bootstrap up                    # VMs do lab
 
 # servidor recém-entregue ou já preparado, tanto faz: cada host detecta com quem conectar
-make ansible-saida          # proxy + Harbor
-make ansible-canario        # controller + 1 worker
-make ansible-verificar      # critério para seguir (só leitura)
-make ansible-resto          # demais workers, em lotes que se verificam
-make ansible-plataforma     # issuers, cofre, local-path, namespace com quota
-make ansible-idempotencia   # roda tudo de novo; falha se changed > 0
+make ansible-egress          # proxy + Harbor
+make ansible-canary        # controller + 1 worker
+make ansible-verify      # critério para seguir (só leitura)
+make ansible-rollout          # demais workers, em lotes que se verificam
+make ansible-platform     # issuers, cofre, local-path, namespace com quota
+make ansible-idempotency   # roda tudo de novo; falha se changed > 0
 
-make lab-do-zero                        # APAGA as VMs e faz tudo acima sem intervenção
+make lab-from-scratch                        # APAGA as VMs e faz tudo acima sem intervenção
 make ansible-lint ansible-molecule      # o que o CI roda (workflow "ansible")
 ```
 
-**"Aplicar em um nó, verificar, depois o resto", com dezenas de nós:** o grupo `canario` recebe a mudança primeiro e
-uma pessoa decide seguir (`make ansible-verificar`). O resto vai com `serial: [1, 5, "20%"]` e
+**"Aplicar em um nó, verificar, depois o resto", com dezenas de nós:** o grupo `canary` recebe a mudança primeiro e
+uma pessoa decide seguir (`make ansible-verify`). O resto vai com `serial: [1, 5, "20%"]` e
 `max_fail_percentage: 0`: cada lote termina com a mesma verificação (sshd efetivo, k0s ativo, nó Ready, pods do sistema
 prontos, charts sem erro, sem saída direta para a internet) e **um nó que falha para tudo**, sem tocar os lotes seguintes.
 
@@ -235,19 +235,19 @@ a um cluster de 48 é só rodar de novo.
 
 ### Verificação (testado no lab)
 
-`make lab-do-zero` (apaga as VMs e refaz tudo, **sem intervenção**) passou em 11 min. Resumo em
-[`docs/evidencias/parte4-lab-do-zero.txt`](docs/evidencias/parte4-lab-do-zero.txt):
+`make lab-from-scratch` (apaga as VMs e refaz tudo, **sem intervenção**) passou em 11 min. Resumo em
+[`docs/evidencias/parte4-lab-from-scratch.txt`](docs/evidencias/parte4-lab-from-scratch.txt):
 
 | Etapa | Resultado |
 |---|---|
-| `ansible-saida` → `ansible-canario` → `ansible-verificar` → `ansible-resto` → `ansible-plataforma` | todos `failed=0`; cada lote de workers passou na verificação |
-| `ansible-idempotencia` (tudo de novo) | **`changed=0` nos 4 hosts** |
+| `ansible-egress` → `ansible-canary` → `ansible-verify` → `ansible-rollout` → `ansible-platform` | todos `failed=0`; cada lote de workers passou na verificação |
+| `ansible-idempotency` (tudo de novo) | **`changed=0` nos 4 hosts** |
 | `sshd -T` no nó, antes / depois | `passwordauthentication`, `kbdinteractiveauthentication`, `permitrootlogin`: `yes` / `no` ([antes](docs/evidencias/parte4-sshd-antes.txt), [depois](docs/evidencias/parte4-sshd-depois.txt)) |
 | login por senha (como root) a partir do controlador do Ansible | `Permission denied (publickey)`: o servidor só oferece chave |
 | nó do cluster: saída direta / proxy para `github.com` / proxy para `google.com` | sem rota / `200` / `TCP_DENIED/403` no `access.log` do squid ([evidência](docs/evidencias/parte4-rede-restrita.txt)) |
 | imagens dos pods (sistema e plataforma) | todas vindas do Harbor; nenhum nó tem saída para os registries |
 | cluster | 2 workers `Ready`, 20 pods `Running` (sistema + plataforma); memória 43% e 36% ([evidência](docs/evidencias/parte4-cluster.txt)) |
-| molecule (`usuario_deployer`, `ssh`) em contêiner, também no CI | converge + idempotência + verificação; `00-` vence o baseline inseguro |
+| molecule (`deploy_user`, `ssh`) em contêiner, também no CI | converge + idempotência + verificação; `00-` vence o baseline inseguro |
 | `ansible-lint` (profile `production`), `yamllint`, `syntax-check` | sem apontamentos |
 
 ### Decisões e trade-offs
@@ -255,9 +255,9 @@ a um cluster de 48 é só rodar de novo.
 | # | Decisão | Por quê | Alternativa descartada |
 |---|---|---|---|
 | D1 | k0s pelo binário oficial com versão e **sha256 fixos** (`get_url`), controller e depois workers | Cada passo visível no playbook; o checksum também detecta drift de versão (baixa de novo e reinicia) | `curl get.k0s.sh \| sh` (script remoto sem conferência, não funciona na rede restrita); k0sctl (tira do playbook o que o enunciado quer ver; fica como opção para upgrades em escala) |
-| D2 | Uma role por responsabilidade (`usuario_deployer`, `ssh`, `base`, `k0s`, `saida`, `plataforma`, `verificacao`), playbooks finos, convenções de um repositório Ansible que eu já opero (FQCN, prefixo de role, handlers com `listen`, lint `production`) | Cada role se explica sozinha; `ssh` e `usuario_deployer` servem também para servidores fora do cluster | Uma role grande |
+| D2 | Uma role por responsabilidade (`deploy_user`, `ssh_hardening`, `base`, `k0s`, `egress`, `lab_ca`, `platform`, `node_checks`), playbooks finos, convenções de um repositório Ansible que eu já opero (FQCN, prefixo de role, handlers com `listen`, lint `production`) | Cada role se explica sozinha; `ssh` e `deploy_user` servem também para servidores fora do cluster | Uma role grande |
 | D3 | Canário + lotes em rampa com verificação por lote | Com dezenas de nós, "o resto de uma vez" multiplica o estrago de um defeito que só aparece em 1 a cada 10 | Só `--limit` em duas execuções (o resto sem trava); só `serial` (sem pausa humana no primeiro nó) |
-| D4 | SSH: drop-in **`00-endurecimento.conf`** + validação + reload; checagem pelo valor **efetivo** (`sshd -T`) | O sshd fica com o primeiro valor lido e o `Include` vem no topo do `sshd_config`: o `00-` vence o `01-lab-baseline-inseguro.conf`, e editar o arquivo principal **não teria efeito** | Apagar o baseline (num servidor real há drop-ins que você não conhece); `lineinfile` no `sshd_config` |
+| D4 | SSH: drop-in **`00-hardening.conf`** + validação + reload; checagem pelo valor **efetivo** (`sshd -T`) | O sshd fica com o primeiro valor lido e o `Include` vem no topo do `sshd_config`: o `00-` vence o `01-lab-baseline-inseguro.conf`, e editar o arquivo principal **não teria efeito** | Apagar o baseline (num servidor real há drop-ins que você não conhece); `lineinfile` no `sshd_config` |
 | D4 | Ordem que não tranca ninguém: cria o deployer → **nova conexão** como deployer (`ssh` local: login + `sudo -n`) → só então endurece | Se o login novo falhar, nada foi endurecido. O teste é um `ssh` de verdade, fora da conexão do Ansible: em nó novo, o `set_fact` do usuário de entrega venceria as `vars` do teste e ele passaria sem testar nada (achado do code-review) | Endurecer na mesma passada sem testar |
 | D5 | 1 controller + 2 workers; a role **recusa** um 2º controller | Cabe no lab; o desenho de produção é 3 controllers dedicados (etcd com quórum) + balanceador na API + workers. Sem o token `--role=controller`, um 2º controller subiria **outro cluster** e passaria na própria verificação, por isso o `assert` | HA no lab (2 GiB por VM com etcd + plataforma não cabe) |
 | D6 | Token de join **sob demanda e curto** (`--expiry=1h`), só para worker pendente, apagado depois que o kubelet tem a própria credencial | Nenhuma credencial de longa duração em disco; rerodar não cria token | Token guardado no controller |
@@ -265,8 +265,10 @@ a um cluster de 48 é só rodar de novo.
 | D8 | `deployer` (o "usuário de operação" do enunciado, usado pelo Ansible) + **contas nominais** para pessoas, sudo pelo grupo `ops` | Log e sudo mostram **quem** fez. Chaves com `exclusive` (o play falha se a lista do deployer estiver vazia); revogação por lista explícita | Conta compartilhada só |
 | D9 | local-path-provisioner | Leve para nós de 2 GiB; com nós maiores, Longhorn (volume replicado e RWX) | OpenEBS (mesmo resultado, mais peças) |
 | D10 | Rede restrita **provada de ponta a ponta**: rede isolada + VM de saída com squid (allowlist) e **Harbor** (proxy cache) | Mais perto do produto real: pega falhas que um mirror "de mentira" esconderia (ver abaixo) | Só parametrizar URLs e testar com internet |
-| D11 | Testes: lab de VMs + `make ansible-idempotencia` + molecule (contêiner) para `usuario_deployer` e `ssh` no CI | O lab prova o todo; o molecule protege a cada PR as roles que podem trancar alguém fora | Molecule para k0s/sysctl (teste falso em contêiner) |
+| D11 | Testes: lab de VMs + `make ansible-idempotency` + molecule (contêiner) para `deploy_user` e `ssh` no CI | O lab prova o todo; o molecule protege a cada PR as roles que podem trancar alguém fora | Molecule para k0s/sysctl (teste falso em contêiner) |
 | D12 | Usuário de entrega (`bootstrap`) detectado e removido **na mesma passada**, depois que a conexão já é a do deployer | Não sobra conta com sudo sem dono, e frota mista funciona sem `--limit` à mão | Duas passadas com `-e` (quebrava nos nós já preparados); manter o `bootstrap` |
+
+**Nomes:** identificadores, nomes de tasks e alvos do `make` em inglês; comentários e documentação em português.
 
 Plataforma (decisões da Parte 3 que caem aqui): o **próprio k0s** instala Traefik (DaemonSet com `hostPort` 80/443, o
 routing mesh do Swarm), cert-manager, External Secrets, Reloader e OpenBao (`extensions.helm`, versões fixas por
@@ -275,7 +277,7 @@ com ResourceQuota e LimitRange. O app (Parte 3) só instala o próprio chart.
 
 ### O que o lab pegou (e o código corrigiu)
 
-Cada item virou correção no código; os quatro últimos só apareceram no `make lab-do-zero` (servidores recém-entregues):
+Cada item virou correção no código; os quatro últimos só apareceram no `make lab-from-scratch` (servidores recém-entregues):
 
 | Falha | Causa | Correção |
 |---|---|---|
@@ -306,13 +308,13 @@ Cada item virou correção no código; os quatro últimos só apareceram no `mak
 
 ### Limitações conhecidas
 
-- **Upgrade do Harbor é manual**: trocar `saida_harbor_versao` baixa o instalador novo, mas o Harbor que roda não é
+- **Upgrade do Harbor é manual**: trocar `egress_harbor_version` baixa o instalador novo, mas o Harbor que roda não é
   reinstalado (o instalador não é idempotente para upgrade; em produção, seguir o procedimento de upgrade do Harbor
   com backup do banco).
 - **Worker de um cluster antigo**: um worker que ainda tem `kubelet.conf` de um controller **reconstruído** (CA nova)
   não entra de novo sozinho: o join é pulado e o nó não fica Ready. Reconstruir o controller exige limpar os workers
   (`k0s reset`).
-- **Certificados do lab** (CA e Harbor): reemitidos quando faltam menos de 30 dias, a cada execução de `ansible-saida`;
+- **Certificados do lab** (CA e Harbor): reemitidos quando faltam menos de 30 dias, a cada execução de `ansible-egress`;
   sem execução periódica, ninguém renova. Em produção, cert-manager ou a renovação da CA interna.
 
 ### Riscos

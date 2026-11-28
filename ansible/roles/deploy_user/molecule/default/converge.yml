@@ -1,0 +1,23 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    deploy_user_public_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILckIx1id47uT1Imad4nxPBip7Nx5OWgR/oAsYkVw7hK teste-molecule-deployer
+    deploy_user_people:
+      - name: example_person
+        public_keys:
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBnvzpwQOm4z4hAzWnOTRd1aQJtLofMK59QhiS98Z3AC teste-molecule-pessoa
+    deploy_user_revoked_accounts:
+      - bootstrap
+    deploy_user_revoked_sudoers:
+      - /etc/sudoers.d/90-cloud-init-users
+  tasks:
+    - name: Create accounts, keys and sudo
+      ansible.builtin.include_role:
+        name: deploy_user
+
+    - name: Revoke the delivery user
+      ansible.builtin.include_role:
+        name: deploy_user
+        tasks_from: revoke

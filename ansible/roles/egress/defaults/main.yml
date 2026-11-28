@@ -1,0 +1,35 @@
+---
+# ---- squid: único caminho HTTP(S) dos nós para fora, só para domínios liberados.
+egress_squid_address: "{{ ansible_host }}"
+egress_squid_port: 3128
+egress_squid_allowed_network: 192.168.150.0/24
+# O que os nós precisam buscar fora (imagens NÃO passam aqui: vêm do Harbor).
+egress_squid_allowed_domains:
+  - .ubuntu.com                    # apt (archive, security)
+  - github.com                     # binário do k0s, manifest do local-path
+  - .githubusercontent.com         # downloads de release do GitHub
+  - traefik.github.io              # charts da plataforma (k0s extensions.helm)
+  - charts.jetstack.io
+  - charts.external-secrets.io
+  - external-secrets.io            # charts.external-secrets.io redireciona (302) para cá
+  - stakater.github.io
+  - openbao.github.io
+
+# ---- Harbor: mirror de imagens (proxy cache) com HTTPS da CA do lab.
+egress_harbor_version: v2.15.5
+egress_harbor_sha256: 6b3aa89c868d975549be7dad7238bf1f674fc248711a0913b42d65832f589b7d
+egress_harbor_url: https://github.com/goharbor/harbor/releases/download/{{ egress_harbor_version }}/harbor-online-installer-{{ egress_harbor_version }}.tgz
+egress_harbor_dir: /opt/harbor
+egress_harbor_data_dir: /data
+egress_harbor_hostname: desafio-egress.desafio.local
+egress_harbor_tls_dir: /etc/harbor/tls
+egress_harbor_admin_password: ""
+egress_harbor_db_password: ""
+# Um projeto proxy-cache por registry público. Os nós puxam <harbor>/<projeto>/<imagem>
+# (o containerd reescreve sozinho, ver role base).
+egress_harbor_proxies:
+  - { project: dockerhub, type: docker-hub, url: "https://hub.docker.com" }
+  - { project: ghcr, type: github-ghcr, url: "https://ghcr.io" }
+  # Quay não é tipo de proxy cache no Harbor ("unsupported registry type quay"): vai como registry v2 genérico.
+  - { project: quay, type: docker-registry, url: "https://quay.io" }
+  - { project: k8s, type: docker-registry, url: "https://registry.k8s.io" }

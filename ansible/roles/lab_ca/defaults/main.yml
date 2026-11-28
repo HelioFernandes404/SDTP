@@ -1,0 +1,12 @@
+---
+# CA própria do lab (rede restrita não fala com CA pública). Fica fora do git, ao lado das chaves SSH.
+# Em produção: CA interna da organização (ou cert-manager com issuer interno).
+lab_ca_dir: "{{ lab_pki_dir }}"
+lab_ca_name: Desafio Lab CA
+lab_ca_ca_validity: +3650d
+lab_ca_cert_validity: +365d
+# Reemite quando faltar menos que isto para vencer. O x509_certificate ignora a validade por padrão
+# (ignore_timestamps), então sem esta checagem o certificado venceria e ninguém reemitiria.
+lab_ca_renew_before: +30d
+# Certificados de serviço emitidos pela CA: {nome, sans}
+lab_ca_certificates: []

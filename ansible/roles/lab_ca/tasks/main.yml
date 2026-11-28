@@ -1,0 +1,6 @@
+---
+- name: Lab CA
+  ansible.builtin.import_tasks: ca.yml
+
+- name: Service certificates
+  ansible.builtin.import_tasks: services.yml

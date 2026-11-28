@@ -1,0 +1,53 @@
+---
+# Roda no controlador do Ansible (delegate_to localhost, uma vez): a chave da CA nunca vai para os nós.
+- name: Create the lab PKI directory
+  ansible.builtin.file:
+    path: "{{ lab_ca_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Check whether the CA exists
+  ansible.builtin.stat:
+    path: "{{ lab_ca_dir }}/ca.crt"
+  register: lab_ca_ca_file
+
+- name: Read the CA validity
+  community.crypto.x509_certificate_info:
+    path: "{{ lab_ca_dir }}/ca.crt"
+    valid_at:
+      renew: "{{ lab_ca_renew_before }}"
+  register: lab_ca_ca_info
+  when: lab_ca_ca_file.stat.exists
+
+# CA reemitida = todos os certificados de serviço reemitidos (assinados pela CA nova).
+- name: Decide whether the CA must be reissued
+  ansible.builtin.set_fact:
+    lab_ca_renew_ca: "{{ lab_ca_ca_file.stat.exists and not lab_ca_ca_info.valid_at.renew }}"
+
+- name: Generate the CA key
+  community.crypto.openssl_privatekey:
+    path: "{{ lab_ca_dir }}/ca.key"
+    type: ECC
+    curve: secp384r1
+    mode: "0600"
+
+- name: Generate the CA signing request
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ lab_ca_dir }}/ca.key"
+    common_name: "{{ lab_ca_name }}"
+    basic_constraints: ["CA:TRUE"]
+    basic_constraints_critical: true
+    key_usage: [keyCertSign, cRLSign]
+    key_usage_critical: true
+  register: lab_ca_ca_csr
+  changed_when: false
+
+- name: Self-sign the CA
+  community.crypto.x509_certificate:
+    path: "{{ lab_ca_dir }}/ca.crt"
+    csr_content: "{{ lab_ca_ca_csr.csr }}"
+    privatekey_path: "{{ lab_ca_dir }}/ca.key"
+    provider: selfsigned
+    selfsigned_not_after: "{{ lab_ca_ca_validity }}"
+    force: "{{ lab_ca_renew_ca }}"
+    mode: "0644"

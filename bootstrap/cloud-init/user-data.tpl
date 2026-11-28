@@ -31,7 +31,7 @@ write_files:
       PermitRootLogin yes
 
 # Sem "packages:": na rede isolada os nós não alcançam o apt. Tudo que o nó precisa
-# chega depois pelo Ansible, via proxy da desafio-saida.
+# chega depois pelo Ansible, via proxy da desafio-egress.
 package_update: false
 runcmd:
   - [systemctl, try-reload-or-restart, ssh]

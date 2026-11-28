@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: desafio-devops
-  description: Pré-requisitos do nó (proxy, CA, módulos, sysctl, swap off)
+  description: Node prerequisites (proxy, CA, kernel modules, sysctl, swap off)
   license: MIT
   min_ansible_version: "2.19"
   platforms:

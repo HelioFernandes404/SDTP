@@ -1,0 +1,7 @@
+---
+# Só leitura. make ansible-verify (LIMIT=canary por padrão).
+- name: Verify the nodes
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: node_checks

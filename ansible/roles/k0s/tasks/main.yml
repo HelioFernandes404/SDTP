@@ -1,25 +1,28 @@
 ---
-- name: Baixar o binário do k0s (sha256 fixo; versão diferente = baixa de novo)
+# get_url com checksum: se o arquivo instalado não bate com o sha256 (versão nova no inventário ou
+# binário adulterado), baixa de novo e o handler reinicia o serviço. É a detecção de drift de versão.
+- name: Download the k0s binary (pinned sha256; a different version is downloaded again)
   ansible.builtin.get_url:
     url: "{{ k0s_url }}"
-    dest: "{{ k0s_binario }}"
+    dest: "{{ k0s_binary }}"
     checksum: "sha256:{{ k0s_sha256 }}"
     mode: "0755"
   environment:
     https_proxy: "{{ k0s_proxy }}"
     no_proxy: "{{ k0s_no_proxy }}"
-  notify: Reiniciar k0s
+  notify: Restart k0s
 
-- name: Criar /etc/k0s
+- name: Create /etc/k0s
   ansible.builtin.file:
     path: /etc/k0s
     state: directory
     mode: "0755"
 
-- name: Instalar o controller
+# include_tasks (dinâmico) porque depende do papel do host; import_tasks seria avaliado para todos.
+- name: Install the controller
   ansible.builtin.include_tasks: controller.yml
-  when: k0s_papel == 'controller'
+  when: k0s_role == 'controller'
 
-- name: Instalar o worker
+- name: Install the worker
   ansible.builtin.include_tasks: worker.yml
-  when: k0s_papel == 'worker'
+  when: k0s_role == 'worker'

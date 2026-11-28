@@ -1,0 +1,9 @@
+---
+# Plataforma do cluster (só controller): o k0s instala os charts (k0s.yaml, role k0s) e esta role
+# completa com o manifest deployer (issuers, store do cofre, local-path, namespace do app com quota).
+#   make ansible-platform
+- name: Cluster platform
+  hosts: controllers
+  become: true
+  roles:
+    - role: platform

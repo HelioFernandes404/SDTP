@@ -1,6 +1,6 @@
 ---
-- name: Rede restrita (proxy e CA)
-  ansible.builtin.import_tasks: rede_restrita.yml
+- name: Restricted network (proxy and CA)
+  ansible.builtin.import_tasks: restricted_network.yml
 
-- name: Kernel (módulos, sysctl, swap)
+- name: Kernel (modules, sysctl, swap)
   ansible.builtin.import_tasks: kernel.yml

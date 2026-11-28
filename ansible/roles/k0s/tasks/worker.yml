@@ -1,21 +1,21 @@
 ---
-- name: Criar o diretório de configuração do mirror
+- name: Create the mirror configuration directories
   ansible.builtin.file:
     path: "/etc/k0s/containerd.d/certs.d/{{ item }}"
     state: directory
     mode: "0755"
   loop: "{{ k0s_mirror_registries.keys() | list }}"
-  when: k0s_mirror_harbor | length > 0
+  when: k0s_mirror_host | length > 0
 
-- name: Ligar a configuração de registries do containerd
+- name: Enable the containerd registry configuration
   ansible.builtin.template:
     src: cri-registry.toml.j2
     dest: /etc/k0s/containerd.d/cri-registry.toml
     mode: "0644"
-  when: k0s_mirror_harbor | length > 0
-  notify: Reiniciar k0s
+  when: k0s_mirror_host | length > 0
+  notify: Restart k0s
 
-- name: Apontar cada registry público para o projeto do Harbor
+- name: Point each public registry to its Harbor project
   ansible.builtin.template:
     src: hosts.toml.j2
     dest: "/etc/k0s/containerd.d/certs.d/{{ item.key }}/hosts.toml"
@@ -23,90 +23,93 @@
   loop: "{{ k0s_mirror_registries | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  when: k0s_mirror_harbor | length > 0
+  when: k0s_mirror_host | length > 0
 
 # Já entrou no cluster = o kubelet fez o bootstrap e tem a própria credencial (kubelet.conf).
 # Decidir por isso, e não pelo arquivo do serviço, refaz um join que falhou no meio.
-- name: Ver se o worker já entrou no cluster
+- name: Check whether the worker already joined the cluster
   ansible.builtin.stat:
     path: /var/lib/k0s/kubelet.conf
   register: k0s_kubelet_conf
 
 # Join: token curto, criado só para worker pendente. O serviço lê o arquivo ao subir, então ele só
 # é apagado depois que o kubelet tem a própria credencial.
-- name: Entrar no cluster
+# Fluxo do join, em ordem: token curto (1h) criado no controller → gravado 0600 no worker → k0s install
+# → serviço sobe e troca o token pela credencial própria do kubelet → token apagado (always: apaga
+# mesmo se algo falhar no meio). Rodar de novo num worker já no cluster não cria token nenhum.
+- name: Join the cluster
   when: not k0s_kubelet_conf.stat.exists
   block:
-    - name: Criar o token de join no controller
-      ansible.builtin.command: "{{ k0s_binario }} token create --role=worker --expiry={{ k0s_token_validade }}"
+    - name: Create the join token on the controller
+      ansible.builtin.command: "{{ k0s_binary }} token create --role=worker --expiry={{ k0s_token_ttl }}"
       delegate_to: "{{ k0s_controller }}"
       vars:
-        ansible_user: "{{ k0s_controller_usuario }}"
-        ansible_ssh_private_key_file: "{{ k0s_controller_chave }}"
+        ansible_user: "{{ k0s_controller_user }}"
+        ansible_ssh_private_key_file: "{{ k0s_controller_key }}"
       register: k0s_token
       changed_when: true
       no_log: true
 
-    - name: Gravar o token no worker
+    - name: Write the token on the worker
       ansible.builtin.copy:
         content: "{{ k0s_token.stdout }}"
-        dest: "{{ k0s_token_arquivo }}"
+        dest: "{{ k0s_token_file }}"
         mode: "0600"
       no_log: true
 
-    - name: Registrar o serviço do worker
-      ansible.builtin.command: "{{ k0s_binario }} install worker --force --token-file {{ k0s_token_arquivo }} {{ k0s_worker_args }}"
+    - name: Register the worker service
+      ansible.builtin.command: "{{ k0s_binary }} install worker --force --token-file {{ k0s_token_file }} {{ k0s_worker_args }}"
       changed_when: true
 
-    - name: Subir o worker
+    - name: Start the worker
       ansible.builtin.systemd_service:
         name: k0sworker
         state: restarted
         enabled: true
         daemon_reload: true
 
-    - name: Esperar o kubelet receber a própria credencial
+    - name: Wait for the kubelet to get its own credential
       ansible.builtin.wait_for:
         path: /var/lib/k0s/kubelet.conf
         timeout: 300
 
   always:
-    - name: Apagar o token
+    - name: Delete the join token
       ansible.builtin.file:
-        path: "{{ k0s_token_arquivo }}"
+        path: "{{ k0s_token_file }}"
         state: absent
 
 # Worker já no cluster, mas com flags antigas na unidade (ex.: sem --node-ip): reinstala a unidade.
-- name: Ler a unidade do worker
+- name: Read the worker unit
   ansible.builtin.slurp:
     src: /etc/systemd/system/k0sworker.service
-  register: k0s_unidade
+  register: k0s_unit
 
-- name: Atualizar as flags da unidade do worker
-  ansible.builtin.command: "{{ k0s_binario }} install worker --force {{ k0s_worker_args }}"
-  when: k0s_worker_args not in (k0s_unidade.content | b64decode)
+- name: Update the worker unit flags
+  ansible.builtin.command: "{{ k0s_binary }} install worker --force {{ k0s_worker_args }}"
+  when: k0s_worker_args not in (k0s_unit.content | b64decode)
   changed_when: true
-  notify: Reiniciar k0s
+  notify: Restart k0s
 
-- name: Aplicar mudanças pendentes
+- name: Apply pending changes
   ansible.builtin.meta: flush_handlers
 
-- name: Manter o worker rodando
+- name: Keep the worker running
   ansible.builtin.systemd_service:
     name: k0sworker
     state: started
     enabled: true
 
-- name: Esperar o nó ficar Ready
+- name: Wait for the node to be Ready
   ansible.builtin.command: >-
-    {{ k0s_binario }} kubectl get node {{ ansible_facts.hostname }}
+    {{ k0s_binary }} kubectl get node {{ ansible_facts.hostname }}
     -o 'jsonpath={.status.conditions[?(@.type=="Ready")].status}'
   delegate_to: "{{ k0s_controller }}"
   vars:
-    ansible_user: "{{ k0s_controller_usuario }}"
-    ansible_ssh_private_key_file: "{{ k0s_controller_chave }}"
-  register: k0s_no
-  until: k0s_no.stdout == 'True'
+    ansible_user: "{{ k0s_controller_user }}"
+    ansible_ssh_private_key_file: "{{ k0s_controller_key }}"
+  register: k0s_node
+  until: k0s_node.stdout == 'True'
   retries: 60
   delay: 5
   changed_when: false

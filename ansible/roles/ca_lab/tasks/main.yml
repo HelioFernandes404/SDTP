@@ -1,6 +1,0 @@
----
-- name: CA do lab
-  ansible.builtin.import_tasks: ca.yml
-
-- name: Certificados de serviço
-  ansible.builtin.import_tasks: servicos.yml

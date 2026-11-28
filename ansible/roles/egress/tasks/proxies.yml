@@ -1,0 +1,72 @@
+---
+# Idempotente pela API: só cria o que não existe.
+# Harbor não tem módulo Ansible oficial: a idempotência vem de consultar a API antes de criar
+# (GET → só faz POST se não existe). no_log: as chamadas levam a senha do admin.
+- name: Look up endpoint {{ egress_proxy.project }}
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/registries?q=name%3D{{ egress_proxy.project }}"
+    user: admin
+    password: "{{ egress_harbor_admin_password }}"
+    force_basic_auth: true
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+  register: egress_registry
+  no_log: true
+
+- name: Create endpoint {{ egress_proxy.project }}
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/registries"
+    method: POST
+    user: admin
+    password: "{{ egress_harbor_admin_password }}"
+    force_basic_auth: true
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+    body_format: json
+    body:
+      name: "{{ egress_proxy.project }}"
+      type: "{{ egress_proxy.type }}"
+      url: "{{ egress_proxy.url }}"
+      insecure: false
+    status_code: 201
+  when: egress_registry.json | length == 0
+  changed_when: true
+  no_log: true
+
+- name: Read the id of endpoint {{ egress_proxy.project }}
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/registries?q=name%3D{{ egress_proxy.project }}"
+    user: admin
+    password: "{{ egress_harbor_admin_password }}"
+    force_basic_auth: true
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+  register: egress_registry
+  no_log: true
+
+- name: Look up proxy-cache project {{ egress_proxy.project }}
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/projects?name={{ egress_proxy.project }}"
+    user: admin
+    password: "{{ egress_harbor_admin_password }}"
+    force_basic_auth: true
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+  register: egress_project
+  no_log: true
+
+# Público: os nós puxam sem credencial (o Harbor só é alcançável de dentro da rede do lab).
+- name: Create proxy-cache project {{ egress_proxy.project }}
+  ansible.builtin.uri:
+    url: "https://{{ ansible_host }}/api/v2.0/projects"
+    method: POST
+    user: admin
+    password: "{{ egress_harbor_admin_password }}"
+    force_basic_auth: true
+    ca_path: "{{ egress_harbor_tls_dir }}/ca.crt"
+    body_format: json
+    body:
+      project_name: "{{ egress_proxy.project }}"
+      registry_id: "{{ egress_registry.json[0].id }}"
+      metadata:
+        public: "true"
+    status_code: 201
+  when: egress_project.json | default([], true) | selectattr('name', 'equalto', egress_proxy.project) | list | length == 0
+  changed_when: true
+  no_log: true

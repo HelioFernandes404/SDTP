@@ -1,11 +1,11 @@
 ---
 # Inventário do lab (bootstrap/). Em produção seriam dezenas de nós: os grupos são os mesmos.
-#   canario: o primeiro worker a receber qualquer mudança (fluxo em make ansible-canario).
+#   canary: o primeiro worker a receber qualquer mudança (fluxo em make ansible-canary).
 all:
   children:
-    saida:
+    egress:
       hosts:
-        desafio-saida:
+        desafio-egress:
           ansible_host: 192.168.150.5
     cluster:
       children:
@@ -19,6 +19,8 @@ all:
               ansible_host: 192.168.150.21
             desafio-w2:
               ansible_host: 192.168.150.22
-    canario:
+# canary: um nó que recebe toda mudança antes do resto. Com dezenas de nós, o grupo cresce para
+# 1 nó por região/rack; o fluxo (make ansible-canary → ansible-verify → ansible-rollout) não muda.
+    canary:
       hosts:
         desafio-w1:

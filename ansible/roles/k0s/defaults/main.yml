@@ -1,16 +1,16 @@
 ---
 # Binário oficial com versão e sha256 fixos. get_url compara o sha256 do arquivo instalado:
 # versão diferente (drift ou upgrade) = baixa de novo e reinicia o serviço.
-k0s_versao: v1.36.6+k0s.0
+k0s_version: v1.36.6+k0s.0
 k0s_sha256: 60bac39d4ed8292adb8576a55866389cde4700f9be7d152587e15f8aa67c12fc
 # Rede restrita: URL trocável por um mirror interno de artefatos (Nexus/Artifactory).
-k0s_url: "https://github.com/k0sproject/k0s/releases/download/{{ k0s_versao | urlencode }}/k0s-{{ k0s_versao }}-amd64"
-k0s_binario: /usr/local/bin/k0s
-k0s_proxy: "{{ rede_restrita_proxy | default('') }}"
+k0s_url: "https://github.com/k0sproject/k0s/releases/download/{{ k0s_version | urlencode }}/k0s-{{ k0s_version }}-amd64"
+k0s_binary: /usr/local/bin/k0s
+k0s_proxy: "{{ restricted_network_proxy | default('') }}"
 # Quem não usa o proxy: rede do lab, redes do cluster, nomes internos.
-k0s_no_proxy: "{{ rede_restrita_no_proxy | default('localhost,127.0.0.1') }}"
+k0s_no_proxy: "{{ restricted_network_no_proxy | default('localhost,127.0.0.1') }}"
 
-k0s_papel: "{{ 'controller' if inventory_hostname in groups['controllers'] else 'worker' }}"
+k0s_role: "{{ 'controller' if inventory_hostname in groups['controllers'] else 'worker' }}"
 k0s_controller: "{{ groups['controllers'] | first }}"
 k0s_config: /etc/k0s/k0s.yaml
 
@@ -21,23 +21,23 @@ k0s_node_ip: "{{ ansible_facts.default_ipv4.address }}"
 k0s_worker_args: "--kubelet-extra-args=--node-ip={{ k0s_node_ip }}"
 
 # Token de join: criado sob demanda, curto, só quando há worker pendente.
-k0s_token_validade: 1h
-k0s_token_arquivo: /etc/k0s/join.token
+k0s_token_ttl: 1h
+k0s_token_file: /etc/k0s/join.token
 
 # Mirror de imagens (Harbor da VM de saída): registry público → projeto proxy-cache.
-k0s_mirror_harbor: "{{ rede_restrita_harbor | default('') }}"
+k0s_mirror_host: "{{ registry_mirror_host | default('') }}"
 k0s_mirror_registries:
-  docker.io: { projeto: dockerhub, server: "https://registry-1.docker.io" }
-  ghcr.io: { projeto: ghcr, server: "https://ghcr.io" }
-  quay.io: { projeto: quay, server: "https://quay.io" }
-  registry.k8s.io: { projeto: k8s, server: "https://registry.k8s.io" }
-k0s_ca_arquivo: /usr/local/share/ca-certificates/desafio-lab-ca.crt
+  docker.io: { project: dockerhub, server: "https://registry-1.docker.io" }
+  ghcr.io: { project: ghcr, server: "https://ghcr.io" }
+  quay.io: { project: quay, server: "https://quay.io" }
+  registry.k8s.io: { project: k8s, server: "https://registry.k8s.io" }
+k0s_ca_file: /usr/local/share/ca-certificates/desafio-lab-ca.crt
 
 # Plataforma via extensions.helm do k0s (declarada no inventário, por cluster). Ver role plataforma.
-k0s_helm_repositorios: []
+k0s_helm_repositories: []
 k0s_helm_charts: []
 
 # Tarefas delegadas ao controller conectam sempre como deployer: no primeiro acesso de um nó novo
 # (conectado com o usuário de entrega) o controller já está preparado e não tem mais esse usuário.
-k0s_controller_usuario: "{{ usuario_deployer_nome }}"
-k0s_controller_chave: "{{ deployer_chave }}"
+k0s_controller_user: "{{ deploy_user_name }}"
+k0s_controller_key: "{{ deploy_user_key }}"
