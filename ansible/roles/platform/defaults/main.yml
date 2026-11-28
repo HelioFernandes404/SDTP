@@ -21,6 +21,8 @@ platform_quota:
   limits.cpu: "2"
   limits.memory: 512M
   persistentvolumeclaims: "2"
+# Grupo do certificado de quem implanta (k0s kubeconfig create --groups): ganha a Role do namespace.
+platform_app_deployers_group: "{{ platform_app_namespace }}-deployers"
 platform_limitrange:
   default: { cpu: 500m, memory: 128M }
   defaultRequest: { cpu: 50m, memory: 64M }

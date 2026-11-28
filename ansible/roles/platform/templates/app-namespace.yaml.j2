@@ -30,3 +30,52 @@ spec:
       defaultRequest:
         cpu: {{ platform_limitrange.defaultRequest.cpu }}
         memory: {{ platform_limitrange.defaultRequest.memory }}
+---
+# Quem implanta o app (pipeline / make deploy) só mexe DENTRO do namespace e só nos tipos que o chart
+# genérico cria (D20). Se o chart tentar criar algo fora disso, o deploy falha no lab, como falharia no CI.
+# Sem pods/exec nem escrita em pods: o deployer não entra em contêiner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ platform_app_namespace }}-deployer
+  namespace: {{ platform_app_namespace }}
+rules:
+  - apiGroups: [""]
+    resources: [services, serviceaccounts, persistentvolumeclaims, secrets, configmaps]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cert-manager.io]
+    resources: [certificates]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Leitura para o helm --wait e para diagnosticar um rollout que não terminou.
+  - apiGroups: [""]
+    resources: [pods, pods/log, events, endpoints, resourcequotas, limitranges]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ platform_app_namespace }}-deployer
+  namespace: {{ platform_app_namespace }}
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ platform_app_deployers_group }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ platform_app_namespace }}-deployer
