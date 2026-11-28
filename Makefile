@@ -81,8 +81,8 @@ ansible-plataforma:  ## issuers, cofre, local-path e namespace do app com quota 
 	$(ANSIBLE_PLAYBOOK) playbooks/plataforma.yml
 
 ansible-idempotencia:  ## roda tudo de novo e FALHA se alguma task mudar algo (changed > 0)
-	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml | tee /dev/stderr \
-	  | awk '/ changed=/ { split($$0, a, "changed="); split(a[2], b, " "); if (b[1] > 0) mudou = 1 } \
+	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml \
+	  | awk '{ print } / changed=/ { split($$0, a, "changed="); split(a[2], b, " "); if (b[1] > 0) mudou = 1 } \
 	         END { if (mudou) { print "ERRO: não idempotente (changed > 0 acima)"; exit 1 } else print "idempotente: changed=0 em todos os hosts" }'
 
 # Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
