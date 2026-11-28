@@ -1,42 +1,6 @@
 ---
-- name: Apontar o apt para o proxy da rede restrita
-  ansible.builtin.template:
-    src: apt-proxy.conf.j2
-    dest: /etc/apt/apt.conf.d/90proxy
-    mode: "0644"
-  when: base_proxy | length > 0
+- name: Rede restrita (proxy e CA)
+  ansible.builtin.import_tasks: rede_restrita.yml
 
-- name: Confiar na CA da organização
-  ansible.builtin.copy:
-    src: "{{ base_ca_origem }}"
-    dest: "{{ base_ca_destino }}"
-    mode: "0644"
-  notify: Atualizar CAs
-
-- name: Carregar e persistir os módulos do kernel
-  community.general.modprobe:
-    name: "{{ item }}"
-    state: present
-    persistent: present
-  loop: "{{ base_modulos }}"
-
-- name: Aplicar e persistir o sysctl
-  ansible.posix.sysctl:
-    name: "{{ item.key }}"
-    value: "{{ item.value }}"
-    sysctl_file: "{{ base_sysctl_arquivo }}"
-    reload: true
-  loop: "{{ base_sysctl | dict2items }}"
-
-# O kubelet recusa subir com swap. A imagem cloud do Ubuntu já vem sem: aqui não muda nada (changed=0),
-# mas um servidor físico costuma ter.
-- name: Desligar o swap agora
-  ansible.builtin.command: swapoff -a
-  when: ansible_facts.swaptotal_mb > 0
-  changed_when: true
-
-- name: Desligar o swap no boot
-  ansible.builtin.replace:
-    path: /etc/fstab
-    regexp: '^([^#\s]+\s+\S+\s+swap\s+.*)$'
-    replace: '# \1  # desligado pelo Ansible (kubelet)'
+- name: Kernel (módulos, sysctl, swap)
+  ansible.builtin.import_tasks: kernel.yml

@@ -1,0 +1,29 @@
+---
+# Pré-requisitos do kernel para o kube-router e o kubelet, persistidos para sobreviver a reboot.
+- name: Carregar e persistir os módulos do kernel
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop: "{{ base_modulos }}"
+
+- name: Aplicar e persistir o sysctl
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: "{{ base_sysctl_arquivo }}"
+    reload: true
+  loop: "{{ base_sysctl | dict2items }}"
+
+# O kubelet recusa subir com swap. A imagem cloud do Ubuntu já vem sem: aqui não muda nada (changed=0),
+# mas um servidor físico costuma ter.
+- name: Desligar o swap agora
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts.swaptotal_mb > 0
+  changed_when: true
+
+- name: Desligar o swap no boot
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#\s]+\s+\S+\s+swap\s+.*)$'
+    replace: '# \1  # desligado pelo Ansible (kubelet)'

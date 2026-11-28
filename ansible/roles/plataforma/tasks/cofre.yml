@@ -1,0 +1,53 @@
+---
+# OpenBao em modo dev guarda tudo em memória: pod reiniciado = segredo some. Por isso confere e
+# regrava a cada execução (no cofre real o segredo é persistente e gerido fora do playbook).
+- name: Esperar o OpenBao
+  ansible.builtin.command: "{{ plataforma_k0s }} kubectl -n {{ plataforma_openbao_namespace }} wait --for=condition=Ready pod/openbao-0 --timeout=10s"
+  register: plataforma_bao
+  until: plataforma_bao.rc == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+
+# Token e segredo entram pelo stdin do kubectl exec (read no sh do pod): nunca aparecem no ps do
+# controller nem nos argumentos do exec registrados pela API.
+- name: Ler o segredo do app no cofre
+  ansible.builtin.command:
+    argv:
+      - "{{ plataforma_k0s }}"
+      - kubectl
+      - -n
+      - "{{ plataforma_openbao_namespace }}"
+      - exec
+      - -i
+      - openbao-0
+      - --
+      - sh
+      - -c
+      - read -r BAO_TOKEN && export BAO_TOKEN && bao kv get -field=api_token {{ plataforma_segredo_caminho }}
+    stdin: "{{ plataforma_openbao_token }}"
+  register: plataforma_segredo
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Gravar o segredo do app no cofre
+  ansible.builtin.command:
+    argv:
+      - "{{ plataforma_k0s }}"
+      - kubectl
+      - -n
+      - "{{ plataforma_openbao_namespace }}"
+      - exec
+      - -i
+      - openbao-0
+      - --
+      - sh
+      - -c
+      - >-
+        read -r BAO_TOKEN && read -r valor && export BAO_TOKEN &&
+        printf '%s' "$valor" | bao kv put {{ plataforma_segredo_caminho }} api_token=-
+    stdin: "{{ plataforma_openbao_token }}\n{{ plataforma_contador_api_token }}"
+  when: plataforma_segredo.stdout != plataforma_contador_api_token
+  changed_when: true
+  no_log: true
