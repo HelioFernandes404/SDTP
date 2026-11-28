@@ -8,6 +8,9 @@ lab_pki_dir: "{{ playbook_dir }}/../../bootstrap/.pki"
 deployer_chave: "{{ lab_ssh_dir }}/deployer_ed25519"
 ansible_user: "{{ usuario_deployer_nome }}"
 ansible_ssh_private_key_file: "{{ deployer_chave }}"
+# known_hosts só do lab (apagado no make destroy): a chave de host é conferida enquanto o lab existe e o
+# known_hosts pessoal de quem roda não é tocado. Em produção: known_hosts gerenciado (ou certificados SSH).
+ansible_ssh_common_args: "-o UserKnownHostsFile={{ lab_ssh_dir }}/known_hosts -o StrictHostKeyChecking=accept-new"
 # Usuário de entrega do fornecedor/datacenter (no lab, o do cloud-init). Removido na mesma passada.
 usuario_entrega: bootstrap
 usuario_entrega_chave: "{{ lab_ssh_dir }}/id_ed25519"

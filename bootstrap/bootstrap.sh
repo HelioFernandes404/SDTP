@@ -248,7 +248,7 @@ cmd_destroy() {
     "${VIRSH[@]}" net-destroy "$NET_NAME" &>/dev/null || true
     "${VIRSH[@]}" net-undefine "$NET_NAME" >/dev/null
   fi
-  rm -f "$INVENTORY"
+  rm -f "$INVENTORY" "$(dirname "$KEY")/known_hosts"   # chaves de host das VMs apagadas
   log "imagem base ($BASE_VOL) mantida no pool; para apagar: virsh vol-delete $BASE_VOL --pool $POOL"
 }
 
