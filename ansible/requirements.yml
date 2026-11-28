@@ -1,0 +1,7 @@
+---
+# uv run ansible-galaxy collection install -r requirements.yml   (instala em .ansible/collections)
+collections:
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.general
+    version: 13.5.0

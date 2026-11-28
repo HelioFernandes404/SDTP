@@ -1,0 +1,17 @@
+[project]
+name = "desafio-ansible"
+version = "0.0.0"
+description = "Preparação de nós Ubuntu para o cluster k0s (Parte 4 do desafio)"
+requires-python = ">=3.12"
+dependencies = []
+
+# Versões travadas no uv.lock: todo mundo (e o CI) roda o mesmo Ansible.
+#   uv sync --group dev
+[dependency-groups]
+dev = [
+    "ansible-core>=2.19,<2.21",
+    "ansible-lint>=25",
+    "yamllint>=1.35",
+    "molecule>=25",
+    "molecule-plugins[docker]>=23",
+]

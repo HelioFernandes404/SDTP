@@ -1,0 +1,24 @@
+---
+# Inventário do lab (bootstrap/). Em produção seriam dezenas de nós: os grupos são os mesmos.
+#   canario: o primeiro worker a receber qualquer mudança (fluxo em make ansible-canario).
+all:
+  children:
+    saida:
+      hosts:
+        desafio-saida:
+          ansible_host: 192.168.150.5
+    cluster:
+      children:
+        controllers:
+          hosts:
+            desafio-cp1:
+              ansible_host: 192.168.150.11
+        workers:
+          hosts:
+            desafio-w1:
+              ansible_host: 192.168.150.21
+            desafio-w2:
+              ansible_host: 192.168.150.22
+    canario:
+      hosts:
+        desafio-w1:

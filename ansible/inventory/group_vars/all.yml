@@ -1,0 +1,28 @@
+---
+# Conexão padrão: a conta de automação criada pela role usuario_deployer.
+# Primeiro acesso (servidor recém-entregue): make ... USUARIO=bootstrap
+#   (vira -e acesso_usuario=bootstrap -e acesso_chave=id_ed25519; não usar -e ansible_user,
+#   que venceria até o play que testa o login novo como deployer).
+usuario_deployer_nome: deployer
+lab_ssh_dir: "{{ inventory_dir }}/../../bootstrap/.ssh"
+acesso_usuario: "{{ usuario_deployer_nome }}"
+acesso_chave: deployer_ed25519
+ansible_user: "{{ acesso_usuario }}"
+ansible_ssh_private_key_file: "{{ lab_ssh_dir }}/{{ acesso_chave }}"
+
+# --- usuario_deployer ---
+# Chaves públicas lidas de arquivos do lab (fora do git). Em produção: chaves reais da equipe.
+usuario_deployer_chaves_publicas:
+  - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/deployer_ed25519.pub') }}"
+# Contas nominais: no repositório público só nomes fictícios.
+usuario_deployer_pessoas:
+  - nome: pessoa_exemplo
+    chaves_publicas:
+      - "{{ lookup('ansible.builtin.file', lab_ssh_dir ~ '/pessoa_exemplo_ed25519.pub') }}"
+# Revogação explícita: conta que saiu da lista de pessoas entra aqui (state: absent).
+# bootstrap = usuário de entrega do cloud-init; removido depois do primeiro acesso.
+usuario_deployer_contas_removidas:
+  - bootstrap
+usuario_deployer_sudoers_removidos:
+  - /etc/sudoers.d/90-cloud-init-users
+usuario_deployer_grupo_sudo: ops
