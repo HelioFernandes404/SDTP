@@ -1,7 +1,5 @@
 ---
 # Tudo, na ordem. Em produção com dezenas de nós, prefira o fluxo canário (ver Makefile).
-- name: Egress VM (proxy and mirror)
-  ansible.builtin.import_playbook: egress.yml
 - name: Cluster nodes
   ansible.builtin.import_playbook: prepare_nodes.yml
 - name: Platform

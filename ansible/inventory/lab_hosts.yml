@@ -3,10 +3,6 @@
 #   canary: o primeiro worker a receber qualquer mudança (fluxo em make ansible-canary).
 all:
   children:
-    egress:
-      hosts:
-        desafio-egress:
-          ansible_host: 192.168.150.5
     cluster:
       children:
         controllers:

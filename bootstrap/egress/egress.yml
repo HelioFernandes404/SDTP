@@ -1,0 +1,28 @@
+---
+# Infra do LAB (não é a Parte 4): a VM de saída simula o proxy e o mirror de imagens que a rede
+# restrita da organização já teria. Os nós do cluster (Parte 4) só CONSOMEM isso, por parâmetro.
+#   make -C bootstrap egress   (o make up já chama)
+# Sem endurecimento de SSH aqui: é uma VM de apoio do lab, não um nó do cluster.
+- name: Lab egress VM (proxy and image mirror)
+  hosts: egress
+  become: true
+  tasks:
+    # A chave da CA nunca sai da máquina que roda o Ansible.
+    - name: Generate the lab CA and the Harbor certificate (on the Ansible controller)
+      ansible.builtin.include_role:
+        name: lab_ca
+        apply:
+          delegate_to: localhost
+          become: false
+          run_once: true
+      vars:
+        lab_ca_certificates:
+          - name: harbor
+            sans:
+              - "DNS:{{ egress_harbor_hostname }}"
+              - "IP:{{ ansible_host }}"
+      run_once: true
+
+    - name: Configure squid and Harbor
+      ansible.builtin.include_role:
+        name: egress

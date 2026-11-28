@@ -13,7 +13,7 @@ VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
 .PHONY: image image-push image-test image-scan lint deploy release \
-        ansible-deps ansible-lint ansible-molecule ansible-egress ansible-canary ansible-verify ansible-rollout ansible-platform ansible-idempotency lab-from-scratch
+        ansible-deps ansible-lint ansible-molecule ansible-canary ansible-verify ansible-rollout ansible-platform ansible-idempotency lab-from-scratch
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -57,16 +57,14 @@ LIMIT ?= canary
 ansible-deps:  ## install Ansible, linters and collections at locked versions (uv.lock)
 	cd ansible && uv sync --group dev && uv run ansible-galaxy collection install -r requirements.yml
 
-ansible-lint:  ## syntax-check + ansible-lint (production profile) + yamllint
+ansible-lint:  ## syntax-check + ansible-lint (production profile) + yamllint (Part 4 and the lab egress VM)
 	$(ANSIBLE_PLAYBOOK) --syntax-check playbooks/*.yml
-	cd ansible && uv run ansible-lint && uv run yamllint .
+	cd ansible && uv run ansible-lint && uv run yamllint . ../bootstrap/egress
+	cd ansible && ANSIBLE_ROLES_PATH=../bootstrap/egress/roles uv run ansible-playbook -i localhost, --syntax-check ../bootstrap/egress/egress.yml
 
 ansible-molecule:  ## test the roles that could lock someone out (container, no VM)
 	cd ansible/roles/deploy_user && uv run molecule test
 	cd ansible/roles/ssh_hardening && uv run molecule test
-
-ansible-egress:  ## egress VM of the restricted network (squid + Harbor); before the nodes
-	$(ANSIBLE_PLAYBOOK) playbooks/egress.yml
 
 ansible-canary:  ## step 1: controller(s) + the canary node
 	$(ANSIBLE_PLAYBOOK) playbooks/prepare_nodes.yml --limit 'controllers,canary'
@@ -93,12 +91,11 @@ ansible-idempotency:  ## run everything again; FAIL if the playbook fails or any
 	               if (bad) { print "ERROR: changed, failed or unreachable > 0 above"; exit 1 } \
 	               print "idempotent: changed=0, failed=0, unreachable=0 on every host" }'
 
-# Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
-# As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas, como as da organização.
+# Prova do zero, sem intervenção: lab novo (VMs + VM de saída) → canário → verificação → resto → plataforma
+# → idempotência. As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas, como as da organização.
 lab-from-scratch:  ## DESTROY the lab VMs and rebuild everything from scratch (~12 min)
 	$(MAKE) -C bootstrap destroy
 	$(MAKE) -C bootstrap up
-	$(MAKE) ansible-egress
 	$(MAKE) ansible-canary
 	$(MAKE) ansible-verify
 	$(MAKE) ansible-rollout
