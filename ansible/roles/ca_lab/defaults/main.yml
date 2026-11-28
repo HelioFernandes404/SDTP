@@ -5,5 +5,8 @@ ca_lab_dir: "{{ lab_pki_dir }}"
 ca_lab_nome: Desafio Lab CA
 ca_lab_validade_ca: +3650d
 ca_lab_validade_certificado: +365d
+# Reemite quando faltar menos que isto para vencer. O x509_certificate ignora a validade por padrão
+# (ignore_timestamps), então sem esta checagem o certificado venceria e ninguém reemitiria.
+ca_lab_renovar_antes: +30d
 # Certificados de serviço emitidos pela CA: {nome, sans}
 ca_lab_certificados: []

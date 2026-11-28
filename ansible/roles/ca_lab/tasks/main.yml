@@ -6,6 +6,24 @@
     state: directory
     mode: "0700"
 
+- name: Ver se a CA já existe
+  ansible.builtin.stat:
+    path: "{{ ca_lab_dir }}/ca.crt"
+  register: ca_lab_ca_arquivo
+
+- name: Ler a validade da CA
+  community.crypto.x509_certificate_info:
+    path: "{{ ca_lab_dir }}/ca.crt"
+    valid_at:
+      renovar: "{{ ca_lab_renovar_antes }}"
+  register: ca_lab_ca_info
+  when: ca_lab_ca_arquivo.stat.exists
+
+# CA reemitida = todos os certificados de serviço reemitidos (assinados pela CA nova).
+- name: Decidir se a CA precisa ser reemitida
+  ansible.builtin.set_fact:
+    ca_lab_renovar_ca: "{{ ca_lab_ca_arquivo.stat.exists and not ca_lab_ca_info.valid_at.renovar }}"
+
 - name: Gerar a chave da CA
   community.crypto.openssl_privatekey:
     path: "{{ ca_lab_dir }}/ca.key"
@@ -31,6 +49,7 @@
     privatekey_path: "{{ ca_lab_dir }}/ca.key"
     provider: selfsigned
     selfsigned_not_after: "{{ ca_lab_validade_ca }}"
+    force: "{{ ca_lab_renovar_ca }}"
     mode: "0644"
 
 - name: Gerar as chaves dos serviços
@@ -42,6 +61,28 @@
   loop: "{{ ca_lab_certificados }}"
   loop_control:
     label: "{{ item.nome }}"
+
+- name: Ver quais certificados de serviço já existem
+  ansible.builtin.stat:
+    path: "{{ ca_lab_dir }}/{{ item.nome }}.crt"
+  loop: "{{ ca_lab_certificados }}"
+  loop_control:
+    label: "{{ item.nome }}"
+  register: ca_lab_servicos_arquivo
+
+- name: Ler a validade dos certificados de serviço
+  community.crypto.x509_certificate_info:
+    path: "{{ ca_lab_dir }}/{{ item.item.nome }}.crt"
+    valid_at:
+      renovar: "{{ ca_lab_renovar_antes }}"
+  loop: "{{ ca_lab_servicos_arquivo.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.nome }}"
+  register: ca_lab_servicos_info
+
+- name: Listar os certificados de serviço perto de vencer
+  ansible.builtin.set_fact:
+    ca_lab_renovar_servicos: "{{ ca_lab_servicos_info.results | rejectattr('valid_at.renovar') | map(attribute='item.item.nome') | list }}"
 
 - name: Gerar os pedidos dos serviços
   community.crypto.openssl_csr_pipe:
@@ -63,6 +104,7 @@
     ownca_path: "{{ ca_lab_dir }}/ca.crt"
     ownca_privatekey_path: "{{ ca_lab_dir }}/ca.key"
     ownca_not_after: "{{ ca_lab_validade_certificado }}"
+    force: "{{ ca_lab_renovar_ca or item.item.nome in ca_lab_renovar_servicos }}"
     mode: "0644"
   loop: "{{ ca_lab_csr_servicos.results }}"
   loop_control:
