@@ -1,6 +1,6 @@
 # Cocogitto: lint de Conventional Commits (`cog check`) e cálculo da próxima versão SemVer.
 # A versão do app nunca é digitada: `make release` cria a tag que o cog calcula.
-# O chart (chart/) tem versão própria, manual no Chart.yaml, e ciclo separado do app.
+# O chart (charts/service/) tem versão própria, manual no Chart.yaml, tag chart-vX.Y.Z e ciclo separado do app.
 
 tag_prefix = "v"
 ignore_merge_commits = true   # "Merge pull request #N" não segue o padrão e não muda versão
