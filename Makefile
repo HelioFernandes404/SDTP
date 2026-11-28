@@ -13,7 +13,7 @@ VERSION = $(eval VERSION := $$(shell ./scripts/versao.sh))$(VERSION)
 endif
 
 .PHONY: image image-push image-test image-scan lint deploy release \
-        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto ansible-plataforma ansible-idempotencia
+        ansible-deps ansible-lint ansible-molecule ansible-saida ansible-canario ansible-verificar ansible-resto ansible-plataforma ansible-idempotencia lab-do-zero
 
 image:  ## builda a imagem com tag rastreável até o commit
 	@test -n "$(VERSION)" || { echo "erro: VERSION vazia (scripts/versao.sh falhou; cog instalado?)" >&2; exit 1; }
@@ -86,3 +86,20 @@ ansible-idempotencia:  ## roda tudo de novo e FALHA se alguma task mudar algo (c
 	@$(ANSIBLE_PLAYBOOK) playbooks/site.yml | tee /dev/stderr \
 	  | awk '/ changed=/ { split($$0, a, "changed="); split(a[2], b, " "); if (b[1] > 0) mudou = 1 } \
 	         END { if (mudou) { print "ERRO: não idempotente (changed > 0 acima)"; exit 1 } else print "idempotente: changed=0 em todos os hosts" }'
+
+# Prova do zero, sem intervenção: VMs novas → saída → canário → verificação → resto → plataforma → idempotência.
+# Cada servidor novo é preparado em duas passadas: a 1ª como o usuário de entrega (bootstrap), a 2ª como
+# deployer (remove o bootstrap). As chaves (bootstrap/.ssh) e a CA do lab (bootstrap/.pki) são mantidas.
+lab-do-zero:  ## APAGA as VMs do lab e refaz tudo do zero (~30 min)
+	$(MAKE) -C bootstrap destroy
+	$(MAKE) -C bootstrap up
+	$(MAKE) ansible-saida USUARIO=bootstrap
+	$(MAKE) ansible-saida
+	$(MAKE) ansible-canario USUARIO=bootstrap
+	$(MAKE) ansible-canario
+	$(MAKE) ansible-verificar
+	$(MAKE) ansible-resto USUARIO=bootstrap
+	$(MAKE) ansible-resto
+	$(MAKE) ansible-plataforma
+	$(MAKE) ansible-verificar LIMITE=cluster
+	$(MAKE) ansible-idempotencia

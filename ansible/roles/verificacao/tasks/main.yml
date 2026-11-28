@@ -52,6 +52,17 @@
       changed_when: false
       failed_when: verificacao_sysinfo.rc != 0 or 'rejected' in verificacao_sysinfo.stdout
 
+    # O k0s não tenta de novo um chart que falhou (ex.: domínio fora da allowlist do proxy) até o
+    # controller reiniciar: chart quebrado fica parado em silêncio se ninguém olhar.
+    - name: Charts da plataforma (k0s extensions.helm) sem erro
+      ansible.builtin.command: >-
+        {{ verificacao_k0s_binario }} kubectl -n kube-system get charts.helm.k0sproject.io
+        -o 'jsonpath={range .items[*]}{.metadata.name}={.status.error}{"\n"}{end}'
+      register: verificacao_charts
+      changed_when: false
+      failed_when: verificacao_charts.stdout_lines | select('search', '=.+') | list | length > 0
+      when: verificacao_k0s_papel == 'controller'
+
     - name: Nó Ready no cluster
       ansible.builtin.command: >-
         {{ verificacao_k0s_binario }} kubectl get node {{ ansible_facts.hostname | default(inventory_hostname) }}
