@@ -1,0 +1,48 @@
+# CI do Ansible (Parte 4): roda só quando ansible/ muda.
+#   lint:     syntax-check + ansible-lint (profile production) + yamllint
+#   molecule: as roles que podem trancar alguém fora (usuario_deployer, ssh), em contêiner Ubuntu 24.04,
+#             com teste de idempotência. k0s, sysctl e módulos do kernel só no lab de VMs (ver README).
+name: ansible
+
+on:
+  pull_request:
+    branches: [develop]
+    paths: ["ansible/**", ".github/workflows/ansible.yml"]
+  push:
+    branches: [develop]
+    paths: ["ansible/**", ".github/workflows/ansible.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint do ansible
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Ansible e linters (versões do uv.lock) + coleções
+        run: make ansible-deps
+      - name: Lint
+        run: |
+          # O inventário do lab lê chaves públicas de bootstrap/.ssh (fora do git): no CI, chaves descartáveis.
+          mkdir -p bootstrap/.ssh
+          for k in deployer pessoa_exemplo; do ssh-keygen -q -t ed25519 -N '' -f "bootstrap/.ssh/${k}_ed25519"; done
+          make ansible-lint
+
+  molecule:
+    name: molecule (${{ matrix.role }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [usuario_deployer, ssh]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Ansible e molecule (versões do uv.lock) + coleções
+        run: make ansible-deps
+      - name: molecule test
+        working-directory: ansible/roles/${{ matrix.role }}
+        run: uv run molecule test
