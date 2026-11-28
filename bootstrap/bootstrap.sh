@@ -161,17 +161,32 @@ create_vm() {
 wait_ssh() {
   local name=$1 ip=$2
   printf '    aguardando SSH em %s (%s) ' "$name" "$ip"
+  local cred
   for _ in $(seq 1 90); do
-    if ssh -n "${SSH_OPTS[@]}" "$BOOT_USER@$ip" 'cloud-init status --wait >/dev/null 2>&1; true' 2>/dev/null; then
-      echo ok; return
-    fi
+    for cred in "${CREDS[@]}"; do
+      if ssh -n -i "${cred#*:}" "${SSH_OPTS[@]}" "${cred%%:*}@$ip" 'cloud-init status --wait >/dev/null 2>&1; true' 2>/dev/null; then
+        echo ok; return
+      fi
+    done
     printf '.'; sleep 2
   done
   echo; die "$name não respondeu por SSH"
 }
 
-SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
           -o LogLevel=ERROR -o ConnectTimeout=3 -o BatchMode=yes)
+# Credenciais tentadas em ordem: o usuário de entrega (VM recém-criada) e, depois que a Parte 4
+# remove o bootstrap, a conta de automação.
+CREDS=("$BOOT_USER:$KEY" "deployer:$(dirname "$KEY")/deployer_ed25519")
+
+# Primeira credencial que entra na VM (user:chave).
+cred_for() {
+  local ip=$1 cred
+  for cred in "${CREDS[@]}"; do
+    ssh -n -i "${cred#*:}" "${SSH_OPTS[@]}" "${cred%%:*}@$ip" true 2>/dev/null && { echo "$cred"; return; }
+  done
+  die "nenhuma credencial do lab entra em $ip"
+}
 
 write_inventory() {
   {
@@ -243,7 +258,8 @@ cmd_ssh() {
   local target=${1:?informe a VM, ex: desafio-cp1}; shift || true
   local ip; ip=$(nodes | awk -v n="$target" '$1==n {print $6}')
   [[ -n "$ip" ]] || die "VM '$target' não está em config.env"
-  exec ssh "${SSH_OPTS[@]/BatchMode=yes/BatchMode=no}" "$BOOT_USER@$ip" "$@"
+  local cred; cred=$(cred_for "$ip")
+  exec ssh -i "${cred#*:}" "${SSH_OPTS[@]/BatchMode=yes/BatchMode=no}" "${cred%%:*}@$ip" "$@"
 }
 
 case "${1:-}" in
