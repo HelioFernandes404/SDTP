@@ -30,6 +30,7 @@ spec:
   clusterResourceWhitelist: []   # namespace, quota e RBAC são da plataforma (Ansible), não do serviço
   namespaceResourceWhitelist:
     - { group: "", kind: ServiceAccount }
+    - { group: "", kind: ConfigMap }              # extraObjects (R4); Secret não: segredo vem do cofre
     - { group: "", kind: Service }
     - { group: "", kind: PersistentVolumeClaim }
     - { group: apps, kind: Deployment }

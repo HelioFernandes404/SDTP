@@ -94,3 +94,17 @@ topologySpreadConstraints: []
 
 podAnnotations: {}
 podLabels: {}
+
+# ---------------------------------------------------------------- válvulas de escape (R4)
+# Para a regra específica de UM serviço. Quando 3 ou mais serviços precisam da mesma coisa, ela vira chave
+# oficial do chart (versão nova). Cada válvula mantém as garantias acima:
+command: []          # substitui o ENTRYPOINT da imagem (no contador, é ele que lê o segredo): prefira args
+args: []             # substitui só o CMD, o ENTRYPOINT continua
+initContainers: []   # rodam antes do app (ex.: migração); herdam securityContext e exigem resources
+sidecars: []         # rodam junto do app no mesmo pod; herdam securityContext e exigem resources
+extraVolumes: []     # volumes a mais no pod (ex.: um ConfigMap de templates)
+extraVolumeMounts: []  # montagens a mais no contêiner principal
+# Manifests extras no namespace da release, só dos tipos que o deployer pode criar (Role da plataforma e
+# AppProject): ConfigMap, Service, NetworkPolicy, Ingress, Certificate, ExternalSecret, PVC, ServiceAccount.
+# Secret NÃO: segredo vem do cofre (externalSecret). Tipo novo = muda a Role/AppProject primeiro, de propósito.
+extraObjects: []

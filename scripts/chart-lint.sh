@@ -2,6 +2,7 @@
 # make chart-lint: o chart genérico contra TODOS os serviços e ambientes, sem cluster.
 #   helm lint + values.schema.json  → chave errada ou obrigatória faltando
 #   helm template | kubeconform     → manifest inválido para o Kubernetes (e CRDs) da versão do cluster
+#   charts/service/ci/*-values.yaml → serviços fictícios com o que nenhum real usa (válvulas de escape)
 #   clusters/*.yaml                 → id, ambiente, labels de observabilidade e serviços existentes
 #   argocd/                         → exemplos do ArgoCD também validados
 # Com centenas de serviços, é aqui que um values quebrado aparece, no PR, antes de qualquer deploy.
@@ -24,6 +25,13 @@ for dir in services/*/*/; do
   n=$((n + 1))
 done
 [ "$n" -gt 0 ] || { echo "error: no services/<svc>/<environment>/ found" >&2; exit 1; }
+
+# Serviços fictícios que exercitam o que nenhum serviço real usa ainda (válvulas de escape, R4).
+for f in charts/service/ci/*-values.yaml; do
+  echo "== $f"
+  helm lint --quiet --strict charts/service -f "$f"
+  helm template ci charts/service --namespace ci -f "$f" | kubeconform_ -
+done
 
 # clusters/*.yaml (R5): o que o ApplicationSet lê. Erro aqui seria uma Application quebrada só no ArgoCD.
 for f in clusters/*.yaml; do

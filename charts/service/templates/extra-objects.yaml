@@ -1,0 +1,7 @@
+{{- /* Válvula de escape (R4): manifests extras do serviço, só nos tipos liberados (service.validate).
+       O namespace é sempre o da release; tpl permite referenciar values. */}}
+{{- range .Values.extraObjects }}
+---
+{{- $obj := merge (dict "metadata" (dict "namespace" $.Release.Namespace "labels" (include "service.labels" $ | fromYaml))) (deepCopy .) }}
+{{ tpl (toYaml $obj) $ }}
+{{- end }}

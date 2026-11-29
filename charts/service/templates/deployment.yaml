@@ -57,10 +57,20 @@ spec:
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- include "service.extraContainers" (list $ .) | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ $name }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command: {{ toJson . }}
+          {{- end }}
+          {{- with .Values.args }}
+          args: {{ toJson . }}
+          {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.port }}
@@ -103,6 +113,12 @@ spec:
               mountPath: {{ .Values.externalSecret.mountPath }}
               readOnly: true
             {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- with .Values.sidecars }}
+        {{- include "service.extraContainers" (list $ .) | nindent 8 }}
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir:
@@ -118,4 +134,7 @@ spec:
           secret:
             secretName: {{ include "service.secretName" . }}
             defaultMode: 0440   # leitura para o fsGroup do pod; ninguém grava
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}

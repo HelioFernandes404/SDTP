@@ -1,0 +1,38 @@
+# Serviço FICTÍCIO só para o chart-lint (R4): exercita todas as válvulas de escape. Não é implantado.
+image:
+  repository: registry.exemplo.local/notificacoes
+  tag: 0.0.0-lint
+args: ["--fila", "emails"]
+resources:
+  requests: { cpu: 50m, memory: 64M }
+  limits: { cpu: 500m, memory: 128M }
+probes:
+  readiness: { httpGet: { path: /healthz, port: http } }
+  liveness: { tcpSocket: { port: http } }
+initContainers:
+  - name: migrate
+    image: "registry.exemplo.local/notificacoes:{{ .Values.image.tag }}"
+    command: ["python", "-m", "notificacoes.migrate"]
+    resources: { limits: { memory: 64M } }
+sidecars:
+  - name: smtp-relay
+    image: registry.exemplo.local/smtp-relay:2.1.0
+    ports: [{ containerPort: 2525 }]
+    resources: { limits: { memory: 64M } }
+    securityContext:
+      readOnlyRootFilesystem: false   # exceção escrita: o resto do padrão continua (merge)
+extraVolumes:
+  - name: templates
+    configMap: { name: notificacoes-templates }
+extraVolumeMounts:
+  - { name: templates, mountPath: /app/templates, readOnly: true }
+extraObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata: { name: notificacoes-templates }
+    data:
+      boas-vindas.html: "<h1>Olá</h1>"
+persistence: { enabled: false }
+ingress: { enabled: false }
+externalSecret: { enabled: false }
+networkPolicy: { enabled: true }
