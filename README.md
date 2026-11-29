@@ -200,6 +200,7 @@ services/contador/
   values.yaml                      a stack de produção traduzida
   homologacao/values.yaml          só o que muda (mensagem e host)
   producao/values.yaml
+clusters/decea-prd-cindacta1-01.yaml   o que roda em cada cluster e com qual versão do chart (exemplo, R5)
 argocd/                            exemplo de ApplicationSet (não aplicado, ver D18)
 
 ordem dos values: chart → services/contador/values.yaml → services/contador/<ambiente>/values.yaml → tag do pipeline
@@ -216,7 +217,7 @@ make lab-deploy IMAGE_TAG=<tag do GHCR>     # = make deploy AMBIENTE=producao co
 make verify                                 # checagens 1–7 (só leitura: pode rodar em qualquer ambiente)
 make verify-rollout                         # checagens 8–12 (mexe no cluster e nos dados; só lab)
 
-make chart-lint                             # chart × todos os services/<svc>/<ambiente> + argocd/, sem cluster (CI)
+make chart-lint                             # chart × todos os services/<svc>/<ambiente> + clusters/ + argocd/, sem cluster (CI)
 make deploy AMBIENTE=homologacao IMAGE_TAG=<tag>   # o contrato da Parte 2, sem mudança (IMAGE e KUBE_CONTEXT no ambiente)
 ```
 
@@ -274,13 +275,22 @@ As saídas de uma execução do zero entram em `docs/evidencias/` depois do merg
 | D11 | Namespace, ResourceQuota, LimitRange e RBAC são da **plataforma** (Ansible); o chart só cria recursos dentro do namespace | Teto por serviço definido por quem opera o cluster; o app não aumenta a própria quota | Quota no chart do app |
 | D12 | readiness `/healthz` (503 se `/data` não grava), liveness **TCP** | Volume com problema tira o pod do Ingress sem reiniciar em loop; liveness reinicia só processo travado. `GET /` incrementa o contador, não serve de probe | Probe igual nos dois (volume ruim = restart infinito) |
 | D20 | Dois kubeconfigs: **deployer** (Role só no namespace `contador`) para `make deploy`/`verify`; **admin** só para `verify-rollout` | O deploy roda com o privilégio que o CI teria. Se o chart tentar criar algo fora do namespace, o deploy falha no lab | Admin para tudo |
-| D18 | **ArgoCD só como exemplo** ([`argocd/`](argocd/)): AppProject + ApplicationSet lendo `services/*/*`, chart fixado em `chart-v*`, validados no CI, **não aplicados** | Mostra que o layout serve ao ArgoCD sem criar um segundo dono para o contador (pipeline × ArgoCD) | Instalar e implantar no lab (dois donos, contrato da Parte 2 muda) |
+| D18 | **ArgoCD só como exemplo** ([`argocd/`](argocd/)): AppProject + ApplicationSet cruzando `clusters/*.yaml` × serviços, chart fixado em `chart-v*` por serviço e cluster, validados no CI, **não aplicados** | Mostra que o layout serve ao ArgoCD sem criar um segundo dono para o contador (pipeline × ArgoCD) | Instalar e implantar no lab (dois donos, contrato da Parte 2 muda) |
 
 **ArgoCD e o portão de produção (D18b):** o exemplo aponta para **repositórios separados**, que é como seria em
 produção: `app` (código e imagem), `charts` (chart genérico, tags `chart-v*`) e `gitops` (as pastas `services/`,
-o único estado que o ArgoCD lê). Homologação: o CI grava a tag direto. Produção: o CI **abre um PR** no `gitops`, e
+o único estado que o ArgoCD lê, com `clusters/`). Homologação: o CI grava a tag direto. Produção: o CI **abre um PR** no `gitops`, e
 CODEOWNERS + revisão obrigatória são a aprovação. O CI do app perde a credencial de cluster. Os repositórios do
 exemplo não existem; aqui tudo fica num repo só porque o enunciado pede um, já cortado nesses limites.
+
+**Camada por cluster (R5):** com várias regionais, cada cluster escolhe o que roda.
+[`clusters/<cluster>.yaml`](clusters/) traz o id (`<org>-<ambiente>-<regional>-<seq>`), o ambiente, a região, os
+serviços daquele cluster e a **versão do chart de cada um** (canário do chart: homologação sobe primeiro). O
+ApplicationSet cruza clusters × serviços (matrix). Os mesmos identificadores vão como **labels externos** em todas as
+métricas (o agente da plataforma roda como DaemonSet, um por nó), então alerta e dashboard agrupam por cluster e
+regional sem cada serviço saber onde roda. Cluster não é nó: as máquinas são do inventário do Ansible, e escolher nó é
+label do nó + `nodeSelector`/`affinity` no values. O `chart-lint` valida os arquivos (id = nome do arquivo, labels
+iguais ao cluster, serviço e ambiente existentes, versão `chart-vX.Y.Z`). Hoje, um cluster só: o `make deploy` não lê.
 
 **Nomes:** pastas, arquivos, chaves de values e alvos do `make` em inglês; comentários e documentação em português.
 `homologacao`/`producao` ficam como estão (são o contrato `AMBIENTE=` da Parte 2).
@@ -310,7 +320,6 @@ exemplo não existem; aqui tudo fica num repo só porque o enunciado pede um, j�
 - **Egress na NetworkPolicy**: o app não chama nada, mas fechar a saída exige liberar DNS e cada dependência por serviço.
 - **Redirect HTTP → HTTPS**: a stack só tinha `websecure`, então HTTP dá 404 como hoje. Seria um middleware do Traefik
   na plataforma, para todos os serviços.
-- **Camada por cluster** (`clusters/<cluster>/values.yaml`): só faz sentido com mais de um cluster (regionais, contingência).
 - **Gateway API** no lugar do Ingress; **VIP/balanceador** (keepalived, MetalLB, F5) na frente dos workers em vez de
   apontar o DNS para os nós.
 - **Pull secret** para registry privado, entregue pelo mesmo External Secrets.
