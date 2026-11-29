@@ -62,6 +62,9 @@ spec:
       syncPolicy:
         automated:
           prune: true
-          selfHeal: true   # mudança feita à mão no cluster volta para o que está no git
+          # mudança feita à mão no cluster volta para o que está no git. Por isso o Reloader da plataforma
+          # usa reloadStrategy: annotations: no modo padrão ele grava uma variável no contêiner, o selfHeal a
+          # removeria (segundo restart) e a Application ficaria OutOfSync a cada rotação de segredo.
+          selfHeal: true
         syncOptions:
           - CreateNamespace=false

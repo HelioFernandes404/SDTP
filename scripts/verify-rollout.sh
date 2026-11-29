@@ -123,6 +123,11 @@ load_stop "the rotation rollout"
 [ "$(reset_code "$original")" = 401 ] || fail "old token still accepted"
 [ "$(reset_code "$new")" = 200 ] || fail "new token rejected"
 pass "after rotation: old token 401, new token 200 (no manual step, no image change)"
+# Reloader em modo annotations: o restart é só uma anotação no template do pod. Nenhuma variável nova no
+# contêiner = nenhuma diferença para um GitOps com selfHeal desfazer (argocd/).
+env_extra="$(k get deploy "$svc" -o json | jq -r '[.spec.template.spec.containers[0].env[]?.name | select(startswith("STAKATER_"))] | join(",")')"
+[ -z "$env_extra" ] || fail "Reloader added env vars to the container ($env_extra): an ArgoCD selfHeal would revert them"
+pass "restart marked by annotation $(k get deploy "$svc" -o json | jq -r '.spec.template.metadata.annotations // {} | keys[] | select(startswith("reloader."))' | head -1); container spec unchanged"
 rotate_to "$original"
 rotated=""
 [ "$(reset_code "$original")" = 200 ] || fail "original token not restored"

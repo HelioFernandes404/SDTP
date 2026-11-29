@@ -50,6 +50,12 @@ k0s_helm_charts:
     version: 2.2.19
     namespace: reloader
     order: 1
+    chart_values:
+      reloader:
+        # annotations: o restart vira uma anotação no template do pod, não uma variável de ambiente nova no
+        # contêiner. Com GitOps (argocd/, selfHeal), a variável apareceria como diferença do git: o ArgoCD a
+        # removeria (segundo restart) e a Application ficaria OutOfSync a cada rotação de segredo.
+        reloadStrategy: annotations
   # Cofre simulado do lab (D6b): modo dev = em memória, token raiz conhecido. Só lab.
   - name: openbao
     chart: openbao/openbao
