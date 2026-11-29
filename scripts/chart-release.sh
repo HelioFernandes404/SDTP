@@ -11,7 +11,13 @@ git fetch --quiet --tags origin develop
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/develop)" ] || {
   echo "error: HEAD differs from origin/develop; the tag must point to a commit on origin" >&2; exit 1; }
 
-version="$(sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' charts/service/Chart.yaml)"
+# version do Chart.yaml sem aspas; vazio se não for SemVer X.Y.Z(-pre)
+chart_version() {
+  sed -n 's/^version:[[:space:]]*//p' "$@" | sed 's/[[:space:]]*#.*//; s/^["'"'"']//; s/["'"'"']$//' \
+    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || true
+}
+version="$(chart_version charts/service/Chart.yaml)"
+[ -n "$version" ] || { echo "error: charts/service/Chart.yaml version is not SemVer X.Y.Z" >&2; exit 1; }
 tag="chart-v$version"
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
   echo "error: $tag already exists ($(git rev-list -n1 "$tag" | cut -c1-7)); bump version in Chart.yaml" >&2
