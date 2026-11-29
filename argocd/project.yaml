@@ -3,7 +3,9 @@
 #   app     código + imagem (este repo sem charts/ e services/)
 #   charts  charts/service, tags chart-vX.Y.Z (time de plataforma)
 #   gitops  services/<svc>/<ambiente>/values.yaml: o ÚNICO lugar que o ArgoCD lê como estado
-# Mesmo limite da Role do deployer (D20): só os tipos que o chart cria, nada no nível do cluster.
+# Mesmo limite de tipos da Role do deployer (D20): só o que o chart cria, nada no nível do cluster.
+# O namespace vem do nome da pasta: os do sistema e da plataforma são negados (uma pasta
+# services/kube-system/ não implanta nada). Em produção: lista explícita dos namespaces de serviço.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -15,10 +17,17 @@ spec:
     - https://git.exemplo.local/plataforma/charts.git
     - https://git.exemplo.local/plataforma/gitops.git
   destinations:
-    - name: homologacao
-      namespace: "*"
-    - name: producao
-      namespace: "*"
+    - { name: "*", namespace: "!kube-*" }
+    - { name: "*", namespace: "!default" }
+    - { name: "*", namespace: "!argocd" }
+    - { name: "*", namespace: "!traefik" }
+    - { name: "*", namespace: "!cert-manager" }
+    - { name: "*", namespace: "!external-secrets" }
+    - { name: "*", namespace: "!openbao" }
+    - { name: "*", namespace: "!reloader" }
+    - { name: "*", namespace: "!local-path-storage" }
+    - { name: homologacao, namespace: "*" }
+    - { name: producao, namespace: "*" }
   clusterResourceWhitelist: []   # namespace, quota e RBAC são da plataforma (Ansible), não do serviço
   namespaceResourceWhitelist:
     - { group: "", kind: ServiceAccount }
