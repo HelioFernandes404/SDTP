@@ -1,6 +1,7 @@
 #!/bin/sh
-# make verify-rollout: comportamento em mudança (checagens 8–11, D14). MEXE no cluster: reinicia pods,
-# gira o token no cofre (e devolve o original no fim), tenta um deploy quebrado e cria um pod de teste.
+# make verify-rollout: comportamento em mudança (checagens 8–12, D14). MEXE no cluster e nos dados: reinicia
+# pods, gira o token no cofre (e devolve o original, mesmo se uma checagem falhar), zera o contador com o
+# token certo, tenta um deploy quebrado, cria um pod de teste e manda carga concorrente. Só para o lab.
 # Usa o kubeconfig admin (D20) só para o que o deployer não pode: cofre, pod fora do namespace.
 # O deploy quebrado (10) roda com o deployer, pelo contrato make deploy, como o pipeline rodaria.
 #
@@ -17,12 +18,20 @@ ns="${NAMESPACE:-$svc}"
 host="${HOST:-contador.exemplo.local}"
 ips="${INGRESS_IPS:-192.168.150.21 192.168.150.22}"
 ip="${ips%% *}"
+export INGRESS_IPS_LIST="$ips"
 pki="$root/bootstrap/.pki"
 
 tmp="$(mktemp -d)"
 load_pid=""
+rotated=""
 cleanup() {
   [ -z "$load_pid" ] || kill "$load_pid" 2>/dev/null || true
+  # Falhou no meio da rotação: o cofre ficaria com um token aleatório que só existia nesta execução.
+  if [ -n "$rotated" ]; then
+    echo "  restoring the original token in the vault" >&2
+    vault_put "$(cat "$pki/contador-api.token")" || true
+    k annotate externalsecret "$svc" --overwrite "force-sync=$(date +%s)" >/dev/null 2>&1 || true
+  fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -107,6 +116,7 @@ pass "all pods replaced; visits $before → $after (persistent volume)"
 step 9 "token rotation: vault → External Secrets → Reloader → rollout"
 original="$(cat "$pki/contador-api.token")"
 new="rotated-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+rotated=1
 load_start
 rotate_to "$new"
 load_stop "the rotation rollout"
@@ -114,10 +124,13 @@ load_stop "the rotation rollout"
 [ "$(reset_code "$new")" = 200 ] || fail "new token rejected"
 pass "after rotation: old token 401, new token 200 (no manual step, no image change)"
 rotate_to "$original"
+rotated=""
 [ "$(reset_code "$original")" = 200 ] || fail "original token not restored"
-pass "original token restored (same flow)"
+pass "original token restored (same flow); right token → 200 (counter reset)"
 
 step 10 "broken deploy: helm rolls back, the old version keeps serving"
+hist() { helm --kubeconfig "$deployer_kc" --kube-context "$deployer_ctx" -n "$ns" history "$svc" -o json; }
+last_rev="$(hist | jq '.[-1].revision')"
 image="$(k get deploy "$svc" -o jsonpath='{.spec.template.spec.containers[0].image}')"
 rev="$(k get deploy "$svc" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')"
 load_start
@@ -128,11 +141,16 @@ fi
 k rollout status "deployment/$svc" --timeout 120s >/dev/null || fail "Deployment not healthy after the rollback"
 wait_old_pods_gone
 load_stop "the failed deploy and the rollback"
+# Falhar não basta (contexto errado também falha): tem que haver uma revisão nova que falhou e,
+# depois dela, o rollback feito pelo helm.
+hist > "$tmp/hist.json"
+jq -e --argjson r "$last_rev" '[.[] | select(.revision > $r)] | length == 2
+  and .[-2].status == "failed" and .[-1].status == "deployed" and (.[-1].description | startswith("Rollback to"))' \
+  "$tmp/hist.json" >/dev/null || fail "no failed revision + rollback after revision $last_rev: $(tail -5 "$tmp/deploy.log" | tr '\n' ' ')"
 pass "make deploy failed (job would be red): $(grep -m1 -iE 'context deadline|timed out|failed' "$tmp/deploy.log" | cut -c1-110)"
 [ "$(k get deploy "$svc" -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$image" ] || fail "image not restored"
 pass "image back to $image (Deployment revision $rev → $(k get deploy "$svc" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'))"
-pass "helm history: $(helm --kubeconfig "$deployer_kc" --kube-context "$deployer_ctx" -n "$ns" history "$svc" --max 3 -o json \
-  | jq -r 'map("\(.revision) \(.status) \(.description | .[0:40])") | join(" | ")')"
+pass "helm history: $(jq -r '.[-3:] | map("\(.revision) \(.status) \(.description | .[0:40])") | join(" | ")' "$tmp/hist.json")"
 
 step 11 "NetworkPolicy: only the Ingress controller reaches the app"
 url="http://$svc.$ns.svc:8080/healthz"
@@ -142,10 +160,28 @@ if ka -n default run "np-test-$$" --image=busybox:1.37 --restart=Never --rm -i -
 fi
 # kube-router rejeita (REJECT → "connection refused") em vez de descartar. Para "refused" não ser só
 # "Service sem pod", confere que o Service tem endpoints prontos.
-grep -qiE 'connection refused|timed out' "$tmp/np.log" || fail "test pod failed for another reason: $(tr '\n' ' ' < "$tmp/np.log")"
+# Só mensagens do wget contam: "timed out waiting for the condition" do kubectl (pod que nem subiu) não.
+grep -qE '^wget: .*(Connection refused|download timed out)' "$tmp/np.log" \
+  || fail "the test pod did not run the request: $(tr '\n' ' ' < "$tmp/np.log")"
 ready="$(k get endpointslices -l "kubernetes.io/service-name=$svc" -o json | jq '[.items[].endpoints[] | select(.conditions.ready)] | length')"
 [ "$ready" -ge 1 ] || fail "Service $svc has no ready endpoints: the block test proves nothing"
-pass "pod in namespace default → $url: $(grep -oiE 'connection refused|timed out' "$tmp/np.log" | head -1) (blocked, $ready ready endpoints behind the Service)"
+pass "pod in namespace default → $url: $(grep -oE 'Connection refused|download timed out' "$tmp/np.log" | head -1) (blocked, $ready ready endpoints behind the Service)"
 pass "Traefik → app: 200 (checks 2 and 8)"
+
+step 12 "concurrent requests on both replicas: no error, no lost visit"
+# A carga das checagens acima é uma requisição por vez. Aqui, 16 em paralelo alternando os dois nós:
+# sem a trava entre processos (flock no app), dava 502 e visitas perdidas (README, Parte 3).
+total=400
+start="$(visits)"
+export tmp host
+# shellcheck disable=SC2016 # as variáveis expandem no sh de cada requisição, não aqui
+seq "$total" | xargs -P 16 -n 1 sh -c 'set -- "$1" $INGRESS_IPS_LIST; ip=$2; [ $(($1 % 2)) = 0 ] || ip=$3
+  curl -s --max-time 10 --cacert "$tmp/ca.crt" --resolve "$host:443:$ip" -o /dev/null -w "%{http_code}\n" "https://$host/" || true' _ \
+  > "$tmp/concurrent" 2>/dev/null
+end="$(visits)"
+bad="$(grep -vc '^200$' "$tmp/concurrent" || true)"
+[ "$bad" = 0 ] || fail "$bad of $total concurrent requests failed: $(grep -v '^200$' "$tmp/concurrent" | sort | uniq -c | tr '\n' ' ')"
+[ "$end" -eq $((start + total + 1)) ] || fail "visits $start → $end, expected $((start + total + 1)): $((start + total + 1 - end)) lost"
+pass "$total requests, 16 in parallel over both nodes: all 200; visits $start → $end (exactly +$((total + 1)))"
 
 printf '\nverify-rollout: all checks passed\n'

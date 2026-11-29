@@ -1,7 +1,8 @@
 #!/bin/sh
 # make verify: prova que o contador roda no cluster como a stack rodava no Swarm (checagens 1–7, D14).
-# Só leitura no cluster (as requisições HTTP incrementam o contador, nada mais), com o MESMO kubeconfig
-# restrito do deploy (D20): se precisasse de admin para conferir, o deployer também precisaria.
+# Só leitura: nada muda no cluster, e o único efeito no app são os GETs incrementando o contador (nenhum
+# /reset com o token real). Pode rodar contra qualquer ambiente. Usa o MESMO kubeconfig restrito do deploy
+# (D20): se precisasse de admin para conferir, o deployer também precisaria. Reset com token certo: verify-rollout.
 #
 #   variáveis: KUBECONFIG (padrão: bootstrap/.kube/deployer.yaml), KUBE_CONTEXT (padrão: desafio-deployer),
 #              SERVICE/NAMESPACE (padrão: contador), HOST (padrão: contador.exemplo.local),
@@ -63,18 +64,17 @@ n="$(sort -u "$tmp/hosts" | wc -l)"
 [ "$n" -ge 2 ] || fail "20 requests reached only $n pod"
 pass "20 requests spread over $n pods: $(sort -u "$tmp/hosts" | tr '\n' ' ')"
 
-step 4 "POST /reset requires the token"
+step 4 "POST /reset requires the token (without using the real one)"
 code="$(https "$ip" -o /dev/null -w '%{http_code}' -X POST "https://$host/reset")"
 [ "$code" = 401 ] || fail "reset without token returned $code"
 pass "without token: 401"
 code="$(https "$ip" -o /dev/null -w '%{http_code}' -X POST -H 'X-Api-Token: wrong' "https://$host/reset")"
 [ "$code" = 401 ] || fail "reset with a wrong token returned $code"
 pass "wrong token: 401"
-# O token vai para o curl por arquivo de header (-H @arquivo): nunca aparece no ps nem na saída.
-printf 'X-Api-Token: %s\n' "$(k get secret "$svc-secrets" -o jsonpath='{.data.api_token}' | base64 -d)" > "$tmp/h"
-code="$(https "$ip" -o /dev/null -w '%{http_code}' -X POST -H @"$tmp/h" "https://$host/reset")"
-[ "$code" = 200 ] || fail "reset with the Secret token returned $code"
-pass "token from the Secret: 200 (counter reset)"
+# Só o tamanho: o valor não é lido para a saída, e usá-lo zeraria o contador do ambiente.
+len="$(k get secret "$svc-secrets" -o jsonpath='{.data.api_token}' | base64 -d | wc -c)"
+[ "$len" -ge 16 ] || fail "Secret $svc-secrets has no usable api_token ($len bytes)"
+pass "Secret holds a $len-byte token (right token → 200 is proven by make verify-rollout, which may change data)"
 
 step 5 "token comes from the vault, mounted as a file"
 [ "$(k get externalsecret "$svc" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = True ] \

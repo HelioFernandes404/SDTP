@@ -69,11 +69,15 @@ lab-deploy:  ## make deploy against the lab with the restricted deployer (IMAGE_
 	KUBECONFIG=$(CURDIR)/$(LAB_KUBE_DIR)/deployer.yaml KUBE_CONTEXT=desafio-deployer IMAGE=$(LAB_IMAGE) \
 	  $(MAKE) deploy AMBIENTE=$(LAB_AMBIENTE) IMAGE_TAG=$(IMAGE_TAG)
 
-verify:  ## checks 1-7: release, HTTPS with a valid certificate, counter, token, hardening (deployer, read-only)
-	./scripts/verify.sh
+# Kubeconfig do lab sempre explícito: um KUBECONFIG pessoal exportado no shell não pode virar o alvo.
+LAB_KUBE_ENV = KUBECONFIG=$(CURDIR)/$(LAB_KUBE_DIR)/deployer.yaml KUBE_CONTEXT=desafio-deployer \
+               ADMIN_KUBECONFIG=$(CURDIR)/$(LAB_KUBE_DIR)/admin.yaml
 
-verify-rollout:  ## checks 8-11: restart under load, token rotation, broken deploy + rollback, NetworkPolicy (admin)
-	./scripts/verify-rollout.sh
+verify:  ## checks 1-7: release, HTTPS with a valid certificate, counter, token, hardening (deployer, read-only)
+	$(LAB_KUBE_ENV) ./scripts/verify.sh
+
+verify-rollout:  ## checks 8-12: restart under load, token rotation, rollback, NetworkPolicy, concurrency (lab only)
+	$(LAB_KUBE_ENV) ./scripts/verify-rollout.sh
 
 # ---------------------------------------------------------------- Parte 4: Ansible (ansible/)
 # Fluxo com dezenas de nós: ansible-canary → ansible-verify → ansible-rollout.
