@@ -283,6 +283,25 @@ o único estado que o ArgoCD lê, com `clusters/`). Homologação: o CI grava a 
 CODEOWNERS + revisão obrigatória são a aprovação. O CI do app perde a credencial de cluster. Os repositórios do
 exemplo não existem; aqui tudo fica num repo só porque o enunciado pede um, já cortado nesses limites.
 
+**Regras específicas por serviço (R4):** cada tipo de diferença tem um lugar, para o chart genérico não virar um
+monstro de flags:
+
+| Diferença | Onde resolve |
+|---|---|
+| Valor (porta, host, memória, probe) | values do serviço |
+| Recurso opcional comum (volume, ingress, segredo) | `enabled` |
+| Algo que **1** serviço precisa (ConfigMap, sidecar, migração antes de subir) | válvulas de escape: `command`/`args`, `initContainers`, `sidecars`, `extraVolumes`/`extraVolumeMounts`, `extraObjects` |
+| Algo que **3 ou mais** precisam | vira chave oficial do chart (versão nova, D17) |
+| Outro formato de workload (worker, CronJob, StatefulSet) | outro chart da família, com helpers compartilhados (library chart) |
+| Serviço realmente único | chart próprio, como exceção, pelo mesmo ArgoCD |
+
+As válvulas não furam as garantias da D19: sidecars e initContainers **herdam o securityContext** padrão (o que o
+item declarar vence, campo a campo, e fica escrito no values) e exigem `resources`; `extraObjects` só aceita os tipos
+que a Role do deployer e o AppProject liberam, sempre no namespace da release, e **nunca Secret** (segredo vem do
+cofre). `command` substitui o ENTRYPOINT da imagem (no contador, é ele que lê o token), por isso o padrão é `args`. Um
+serviço fictício ([`charts/service/ci/escape-values.yaml`](charts/service/ci/escape-values.yaml)) exercita todas no
+`chart-lint`, e passou num dry-run no servidor com o deployer restrito.
+
 **Camada por cluster (R5):** com várias regionais, cada cluster escolhe o que roda.
 [`clusters/<cluster>.yaml`](clusters/) traz o id (`<org>-<ambiente>-<regional>-<seq>`), o ambiente, a região, os
 serviços daquele cluster e a **versão do chart de cada um** (canário do chart: homologação sobe primeiro). O
