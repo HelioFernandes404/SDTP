@@ -213,8 +213,8 @@ fixa no [`mise.toml`](mise.toml) (helm 4, kubectl, kubeconform).
 ```sh
 make lab-kubeconfig                         # kubeconfigs do lab em bootstrap/.kube/ (0600, fora do git)
 make lab-deploy IMAGE_TAG=<tag do GHCR>     # = make deploy AMBIENTE=producao com o deployer restrito do lab
-make verify                                 # checagens 1–7 (só leitura, deployer)
-make verify-rollout                         # checagens 8–11 (mexe no cluster, admin)
+make verify                                 # checagens 1–7 (só leitura: pode rodar em qualquer ambiente)
+make verify-rollout                         # checagens 8–12 (mexe no cluster e nos dados; só lab)
 
 make chart-lint                             # chart × todos os services/<svc>/<ambiente> + argocd/, sem cluster (CI)
 make deploy AMBIENTE=homologacao IMAGE_TAG=<tag>   # o contrato da Parte 2, sem mudança (IMAGE e KUBE_CONTEXT no ambiente)
@@ -225,16 +225,17 @@ make deploy AMBIENTE=homologacao IMAGE_TAG=<tag>   # o contrato da Parte 2, sem 
 | 1 | release `deployed`, Deployment 2/2 | — |
 | 2 | `https://contador.exemplo.local` pelos **dois** nós, certificado conferido com a CA (sem `-k`) | — |
 | 3 | contador incrementa; 20 requisições chegam às 2 réplicas | — |
-| 4 | `POST /reset`: sem token 401, token errado 401, token do Secret 200 | — |
+| 4 | `POST /reset`: sem token 401, token errado 401 (o token certo não é usado: zeraria o contador) | — |
 | 5 | Secret criado pelo ExternalSecret (cofre), montado em `/run/secrets/api_token`; nenhum `API_TOKEN` no manifest | — |
 | 6 | non-root 10001, rootfs só leitura, sem capabilities, limits 500m/128M, probes, start-first | — |
 | 7 | NetworkPolicy declarada | — |
 | 8 | — | `rollout restart` com requisição a cada 0,1 s: **0 erros**; contador continua depois dos pods novos (volume) |
-| 9 | — | token girado no cofre → ESO → Reloader → rollout, **0 erros**: token velho 401, novo 200; depois volta o original |
-| 10 | — | `make deploy` com tag inexistente: job falha, helm volta sozinho, **0 erros** durante tudo |
+| 9 | — | token girado no cofre → ESO → Reloader → rollout, **0 erros**: token velho 401, novo 200; depois volta o original (restaurado mesmo se algo falhar) |
+| 10 | — | `make deploy` com tag inexistente: job falha, o `helm history` mostra a revisão `failed` + o rollback, **0 erros** durante tudo |
 | 11 | — | pod em outro namespace não alcança o Service (bloqueado, com endpoints prontos atrás) |
+| 12 | — | 400 requisições, 16 em paralelo nos dois nós: todas 200 e o contador sobe **exatamente** +401 |
 
-Saída de uma execução do zero: [verify](docs/evidencias/parte3-verify.txt), [verify-rollout](docs/evidencias/parte3-verify-rollout.txt).
+As saídas de uma execução do zero entram em `docs/evidencias/` depois do merge, com a imagem corrigida (R1) publicada pelo pipeline.
 
 ### Da stack para o Kubernetes
 
@@ -263,7 +264,8 @@ Saída de uma execução do zero: [verify](docs/evidencias/parte3-verify.txt), [
 | D16 | Values em `services/<svc>/` + **uma pasta por ambiente** | Cada pasta vira uma Application no ArgoCD sem configurar nada; o deploy de hoje lê as mesmas pastas | Arquivo por ambiente; repo organizado por ambiente (o serviço fica espalhado) |
 | D19 | **Seguro por padrão e explícito**: securityContext, probes, resources e sem token da API sempre ligados; `ingress`, `persistence`, `externalSecret`, `networkPolicy` **sem valor padrão** (o schema obriga declarar) | Lendo só o values do serviço dá para saber tudo o que ele usa. Desligar proteção fica escrito no values e aparece no review | Tudo opcional (cada serviço de um jeito); tudo fixo (serviço sem volume não cabe) |
 | D17 | Versão do chart **manual** no `Chart.yaml`, tag `chart-vX.Y.Z` (`make chart-release`), CI falha se o chart mudar sem subir a versão | Um chart serve todos os serviços: ele não pode andar com a versão de um app. Com a versão fixada, migrar o chart vira canário | Mesma versão do app; sem versão |
-| D3 | **2 réplicas + 1 PVC RWO** (local-path), app sem mudança | Migração com menos alteração. Mas **muda o comportamento**: hoje, com `driver: local`, cada nó do Swarm tem o **seu** contador (a produção já é incoerente). Aqui o contador é um só, as 2 réplicas ficam no nó do volume, e dois processos no mesmo arquivo podem perder incrementos (o lock do app é por processo) | 1 réplica (perde HA e start-first); StatefulSet (reproduz a incoerência); RWX (mesma corrida, entre nós). **Para produção:** Longhorn RWX + `flock` no app, ou estado fora do pod (Redis/banco) |
+| D3 | **2 réplicas + 1 PVC RWO** (local-path) | Migração com menos alteração. Mas **muda o comportamento**: hoje, com `driver: local`, cada nó do Swarm tem o **seu** contador (a produção já é incoerente). Aqui o contador é um só e as 2 réplicas ficam no nó do volume | 1 réplica (perde HA e start-first); StatefulSet (reproduz a incoerência). **Para produção:** Longhorn RWX (próximo passo) ou estado fora do pod (Redis/banco) |
+| R1 | **Trava entre processos no app** (`flock` + temporário único): a única mudança no `app.py` | Duas réplicas no mesmo arquivo: o `threading.Lock` só vale dentro de um processo, e o `.tmp` tinha nome fixo. Reproduzido no lab com 400 requisições concorrentes: **20 × 502** (`os.replace` sem o arquivo) e **61 visitas perdidas**; dava até para corromper o valor. Depois: 400/400 com 200 e nenhuma perdida (checagem 12). Vale também para RWX: o Longhorn sozinho **não** resolve a corrida, só tira o pino do nó | Só documentar; 1 réplica |
 | D4 | cert-manager, **Certificate explícito** no chart (validade, renovação, issuer à vista), CA da plataforma | `.local` não tem ACME. O certificado é renovado pelo cluster; o `verify` confere a cadeia de verdade | openssl no make (sem renovação); annotation no Ingress (esconde a validade) |
 | D5 | Traefik, DaemonSet com `hostPort` 80/443 nos workers | É o Ingress da stack (os labels viram Ingress); equivale ao routing mesh do Swarm | ingress-nginx (aposentado); Gateway API (proposta abaixo) |
 | D6 | **External Secrets + Reloader**; cofre simulado com OpenBao (modo dev) | Rotação sem passo manual (checagem 9). O chart só sabe o **nome** da chave; trocar o cofre muda a store da plataforma, não o serviço | Secret criado pelo make; Sealed Secrets (rotação = commit) |
@@ -291,9 +293,18 @@ exemplo não existem; aqui tudo fica num repo só porque o enunciado pede um, j�
 - **kube-router rejeita em vez de descartar**: o bloqueio da NetworkPolicy aparece como "connection refused", não
   timeout. Para não confundir com "Service sem pod", a checagem confere os endpoints prontos.
 - **`--set image.tag=1.10`** viraria o número `1.1`: o deploy usa `--set-string`.
+- **Deployment criado fora do Helm** (o `kubectl set image` da Parte 2 presumia um): o `deploy.sh` detecta e para com
+  os dois caminhos de migração única (adotar com `--take-ownership` se o selector bater; senão apagar e recriar).
+  Adotar recurso de outro dono fica como decisão humana.
+- **Code review (xhigh) antes do PR** achou 15 pontos, todos corrigidos. Os mais sérios: NetworkPolicy com
+  `allowFrom: []` liberava **qualquer origem** (agora o schema exige pelo menos uma), a corrida da R1, o `make verify`
+  zerando o contador com o token real, e checagens que passavam pelo motivo errado (rollback sem conferir o histórico,
+  "timed out" do kubectl contado como bloqueio).
 
 ### O que ficou de fora
 
+- **Longhorn RWX** (próximo PR): réplicas em nós diferentes e volume replicado; precisa de `open-iscsi`/`nfs-common`
+  nos nós e de workers com mais memória (hoje 1,1–1,4 GiB livres de 2 GiB). O `flock` da R1 já é o pré-requisito.
 - **PDB**: com volume RWO local, um `drain` do nó do volume travaria para sempre. Volta junto com RWX.
 - **HPA**: 2 réplicas presas a um volume RWO não escalam de verdade.
 - **Egress na NetworkPolicy**: o app não chama nada, mas fechar a saída exige liberar DNS e cada dependência por serviço.
@@ -432,5 +443,5 @@ Os planos e minhas escolhas ficam registrados fora do repositório, nas minhas n
 | Parte 1 | Claude escreveu o plano D1–D8, o Dockerfile, o entrypoint e os testes. O Codex corrigiu fatos do plano: distroless hoje é Python 3.13, digest igual no mirror não é garantido, `$(cat)` remove todas as quebras finais, layers do `docker save` vêm comprimidos | **D3:** troquei "avisar e subir" (sugestão do Claude) por **falhar sem o token**. **D4:** troquei `STOPSIGNAL` (sugestão do Claude) por **handler no app**, seguindo o Codex. **D8:** a tag com versão + hash foi ideia minha |
 | Revisão do PR #2 | Me ajudou a elaborar os trade-offs e fez o trabalho manual. Me guiou num tour arquivo por arquivo | Revisei linha por linha, critiquei os pontos que achei fracos e pedi ajustes. Na revisão apareceram e foram corrigidos: o `ARG VCS_REF` no topo do Dockerfile invalidava o cache a cada commit; o `grep -q` com `pipefail` escondia o token em layers grandes (reproduzido com 50 MB); a IA afirmou que o `docker inspect` mostrava o token (não mostra); a contagem de testes estava errada (14, não 15) |
 | Parte 2 | Claude escreveu o plano, os scripts e os pipelines, e testou cada peça (repo descartável, k3d, gitlab-ci-local). O Codex revisou o plano. Um revisor independente (Claude Opus, contexto limpo) achou: Parte 3 decidida cedo demais, ordenação SemVer quebrada a partir de `rc.10`, deploy de tag inexistente, `GIT_DEPTH`. Agentes auxiliares apontaram: chore sem versão nova, pipeline verde sem deploy real, squash merge quebrando a versão | **Tag RC** com versão calculada (ideia minha, no lugar do `git describe`). **Cocogitto** (escolhi por ser binário único; voltei a ele depois de considerar semantic-release). **`make release`** e o carimbo de homologação (ideias minhas; o carimbo ficou como proposta). Rejeitei o monorepo do cog depois do teste mostrar que ele não sobe a versão do app. **Mantive produção manual** depois de rediscutir a leitura do enunciado. Aceitei o contrato mínimo de deploy e levei Helm/ArgoCD para a Parte 3 |
-| Parte 3 (`charts/`, `services/`, `argocd/`) | Claude escreveu o plano D1–D20, o chart, os scripts de deploy e de verificação, e testou no lab (pegou o pod velho atendendo no preStop e o REJECT do kube-router). O Codex revisou o plano. Um agente auxiliar apontou que o primeiro exemplo do ArgoCD lia os values de produção da `develop`: um merge iria para produção sem tag nem revisor | O **chart genérico** foi pedido meu (o plano tinha um chart só do contador), pensando nas centenas de serviços. Escolhi pasta por ambiente, `enabled` **obrigatório** no schema (mais explícito), o deployer com Role só no namespace e o ArgoCD como exemplo. A resposta ao furo de produção (**repositórios separados**, portão no PR do repo de estado) foi minha. Discordei de deixar ResourceQuota/LimitRange de fora e os levei para a plataforma. Longhorn RWX + `flock` como caminho de produção do volume foi ideia minha |
+| Parte 3 (`charts/`, `services/`, `argocd/`) | Claude escreveu o plano D1–D20, o chart, os scripts de deploy e de verificação, e testou no lab (pegou o pod velho atendendo no preStop e o REJECT do kube-router). O Codex revisou o plano. Um code review (Claude, xhigh) achou 15 pontos antes do PR, entre eles a corrida entre réplicas pior do que o plano dizia. Agentes auxiliares apontaram que o primeiro exemplo do ArgoCD lia os values de produção da `develop` (merge iria para produção sem tag nem revisor) e que as evidências eram da imagem antes da correção | O **chart genérico** foi pedido meu (o plano tinha um chart só do contador), pensando nas centenas de serviços. Escolhi pasta por ambiente, `enabled` **obrigatório** no schema (mais explícito), o deployer com Role só no namespace e o ArgoCD como exemplo. A resposta ao furo de produção (**repositórios separados**, portão no PR do repo de estado) foi minha. Discordei de deixar ResourceQuota/LimitRange de fora e os levei para a plataforma. Longhorn RWX + `flock` como caminho de produção do volume foi ideia minha. Quis ir direto ao Longhorn para a corrida; entendi que ele não resolve a concorrência e escolhi `flock` agora + Longhorn em PR próprio. Decidi atualizar as evidências só depois do merge, com a imagem publicada |
 | Parte 4 (`ansible/`, lab) | Claude escreveu as roles, o fluxo canário, a VM de saída (squid + Harbor) e a rede isolada; diagnosticou no lab cada falha da tabela acima. Codex revisou o plano (apontou que `serial` não pausa para verificar, risco de lockout no SSH e que a memória era hipótese a medir). Agentes auxiliares apontaram que o Harbor não controla quais imagens entram e que o lab precisava de uma execução do zero antes do PR | Escolhi binário + sha256 em vez de k0sctl, canário + lotes em rampa, `deployer` + contas nominais, Harbor (mais próximo do real) em vez de só squid, e a **passada única** com detecção. Rejeitei a ideia do Codex de tirar a plataforma do Ansible (decisão da Parte 3). Exigi a execução do zero sem intervenção, que achou 4 falhas a mais |
