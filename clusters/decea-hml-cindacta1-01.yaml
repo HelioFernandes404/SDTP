@@ -1,0 +1,25 @@
+# EXEMPLO (R5): o que roda NESTE cluster. Lido pelo argocd/applicationset.yaml; o make deploy de hoje não lê.
+# Dois eixos separados:
+#   services/<svc>/...      O QUE o serviço é (time do serviço)
+#   clusters/<cluster>.yaml O QUE RODA ONDE e em qual versão do chart (time de plataforma)
+# Cluster ≠ nó: nós entram e saem pelo Ansible (Parte 4) sem mudar este arquivo.
+cluster:
+  # <org>-<ambiente>-<regional>-<sequência>: é o nome do cluster registrado no ArgoCD.
+  id: decea-hml-cindacta1-01
+  environment: homologacao   # → services/<svc>/homologacao/values.yaml
+  region: cindacta1
+
+# Identificadores para observabilidade: o agente de métricas da plataforma (DaemonSet, um por nó) envia estes
+# labels em TODA série (external labels). Alerta e dashboard agrupam por cluster/região sem cada serviço
+# precisar saber onde roda.
+observability:
+  labels:
+    cluster: decea-hml-cindacta1-01
+    environment: homologacao
+    region: cindacta1
+
+# Serviços deste cluster e a versão do chart de cada um. Fora da lista = não roda aqui (ainda não migrado).
+# Homologação recebe a versão nova do chart primeiro: é o canário do chart (D17).
+services:
+  - name: contador
+    chart: chart-v0.1.0

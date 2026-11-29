@@ -1,0 +1,15 @@
+# EXEMPLO (R5): cluster de produção da regional CINDACTA I. Ver clusters/decea-hml-cindacta1-01.yaml.
+cluster:
+  id: decea-prd-cindacta1-01
+  environment: producao
+  region: cindacta1
+
+observability:
+  labels:
+    cluster: decea-prd-cindacta1-01
+    environment: producao
+    region: cindacta1
+
+services:
+  - name: contador
+    chart: chart-v0.1.0

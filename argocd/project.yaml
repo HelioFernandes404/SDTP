@@ -26,8 +26,7 @@ spec:
     - { name: "*", namespace: "!openbao" }
     - { name: "*", namespace: "!reloader" }
     - { name: "*", namespace: "!local-path-storage" }
-    - { name: homologacao, namespace: "*" }
-    - { name: producao, namespace: "*" }
+    - { name: "decea-*", namespace: "*" }   # clusters de clusters/*.yaml (o nome é o cluster.id)
   clusterResourceWhitelist: []   # namespace, quota e RBAC são da plataforma (Ansible), não do serviço
   namespaceResourceWhitelist:
     - { group: "", kind: ServiceAccount }

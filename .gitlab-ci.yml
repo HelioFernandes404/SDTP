@@ -50,10 +50,10 @@ lint-commits:
 
 lint-chart:
   stage: lint
-  image: $BASE_REGISTRY/alpine/k8s:1.34.12      # helm 4 + kubeconform
+  image: $BASE_REGISTRY/alpine/k8s:1.34.12      # helm 4 + kubeconform + yq
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes: [charts/**/*, services/**/*, argocd/**/*, scripts/chart-*.sh]
+      changes: [charts/**/*, services/**/*, clusters/**/*, argocd/**/*, scripts/chart-*.sh]
   script:
     - scripts/chart-lint.sh
     - git fetch --quiet origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"

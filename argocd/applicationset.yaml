@@ -1,9 +1,13 @@
-# EXEMPLO, NÃO APLICADO (D18): uma Application por pasta services/<svc>/<ambiente> do repo de estado.
-# Serviço novo = pasta nova no repo de estado; nenhum YAML do ArgoCD muda.
+# EXEMPLO, NÃO APLICADO (D18/R5): uma Application por (cluster × serviço daquele cluster).
+#   clusters/<cluster>.yaml          quais serviços rodam no cluster e com qual versão do chart
+#   services/<svc>/values.yaml       base do serviço
+#   services/<svc>/<ambiente>/...    o ambiente do cluster (homologacao/producao)
+# Serviço novo = pasta em services/ + uma linha no cluster onde ele vai rodar; nenhum YAML do ArgoCD muda.
+# Regional nova = um arquivo em clusters/.
 #
 # Portão de produção (D18b): fica no repo de ESTADO, não aqui. A branch main do gitops é protegida:
-#   services/*/homologacao/  o CI do app grava a tag direto (merge automático do bot)
-#   services/*/producao/     o CI do app abre um PR; CODEOWNERS + revisão obrigatória = aprovação humana
+#   homologação: o CI do app grava a tag direto (merge automático do bot)
+#   produção:    o CI do app abre um PR; CODEOWNERS + revisão obrigatória = aprovação humana
 # Sem o PR aprovado, nada muda em main e o ArgoCD não tem o que sincronizar. O CI do app não tem
 # credencial de cluster nenhuma (só de push/PR no gitops).
 apiVersion: argoproj.io/v1alpha1
@@ -15,40 +19,46 @@ spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
-    - git:
-        repoURL: https://git.exemplo.local/plataforma/gitops.git
-        revision: main
-        directories:
-          - path: services/*/*
+    - matrix:
+        generators:
+          # 1º: um conjunto de parâmetros por arquivo de cluster (.cluster, .services...).
+          - git:
+              repoURL: https://git.exemplo.local/plataforma/gitops.git
+              revision: main
+              files:
+                - path: clusters/*.yaml
+          # 2º: para cada cluster, um item por serviço da lista dele (.name, .chart).
+          - list:
+              elementsYaml: "{{ .services | toJson }}"
   template:
     metadata:
-      # services/contador/producao → contador-producao
-      name: '{{ index .path.segments 1 }}-{{ .path.basename }}'
+      # contador em decea-prd-cindacta1-01 → contador-decea-prd-cindacta1-01
+      name: '{{ .name }}-{{ .cluster.id }}'
       labels:
-        service: '{{ index .path.segments 1 }}'
-        environment: '{{ .path.basename }}'
+        service: '{{ .name }}'
+        cluster: '{{ .cluster.id }}'
+        environment: '{{ .cluster.environment }}'
+        region: '{{ .cluster.region }}'
     spec:
       project: services
       sources:
-        # Chart fixado numa tag (D17): mudar o chart não mexe em serviço nenhum até a versão subir aqui.
-        # Para migrar serviço a serviço (canário do chart), a versão sairia de um arquivo por pasta
-        # (generator git files) em vez de ser uma só para todos.
+        # Versão do chart POR SERVIÇO E POR CLUSTER (D17): migrar o chart é mudar uma linha num cluster.
         - repoURL: https://git.exemplo.local/plataforma/charts.git
           path: charts/service
-          targetRevision: chart-v0.1.0
+          targetRevision: '{{ .chart }}'
           helm:
-            releaseName: '{{ index .path.segments 1 }}'
-            # Mesma ordem do scripts/deploy.sh: base do serviço → ambiente (a tag da imagem fica no
-            # values do ambiente, gravada pelo pipeline).
+            releaseName: '{{ .name }}'
+            # Mesma ordem do scripts/deploy.sh: base do serviço → ambiente do cluster (a tag da imagem fica
+            # no values do ambiente, gravada pelo pipeline).
             valueFiles:
-              - '$state/services/{{ index .path.segments 1 }}/values.yaml'
-              - '$state/{{ .path.path }}/values.yaml'
+              - '$state/services/{{ .name }}/values.yaml'
+              - '$state/services/{{ .name }}/{{ .cluster.environment }}/values.yaml'
         - repoURL: https://git.exemplo.local/plataforma/gitops.git
           targetRevision: main
           ref: state
       destination:
-        name: '{{ .path.basename }}'                 # cluster registrado no ArgoCD com o nome do ambiente
-        namespace: '{{ index .path.segments 1 }}'    # namespace com quota já criado pela plataforma
+        name: '{{ .cluster.id }}'     # cluster registrado no ArgoCD com o id do arquivo
+        namespace: '{{ .name }}'      # namespace com quota já criado pela plataforma
       syncPolicy:
         automated:
           prune: true
