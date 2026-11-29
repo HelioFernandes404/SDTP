@@ -48,6 +48,17 @@ lint-commits:
     - cog verify -- "$CI_MERGE_REQUEST_TITLE"  # título do MR também no padrão ("--": título com "-" não vira opção)
     # Projeto com merge method "Merge commit" (sem squash): os commits checados são os que ficam na develop.
 
+lint-chart:
+  stage: lint
+  image: $BASE_REGISTRY/alpine/k8s:1.34.12      # helm 4 + kubeconform + yq
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [charts/**/*, services/**/*, clusters/**/*, argocd/**/*, scripts/chart-*.sh]
+  script:
+    - scripts/chart-lint.sh
+    - git fetch --quiet origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - scripts/chart-version-check.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"   # mudou o chart = subiu a version
+
 # ---------------------------------------------------------------- build
 build:
   stage: build
@@ -76,10 +87,10 @@ build:
       dotenv: build.env
 
 # ---------------------------------------------------------------- deploy
-# Contrato: o job só chama `make deploy`. Hoje é kubectl set image + rollout status
-# (job vermelho se o rollout falhar); a Parte 3 troca o corpo de scripts/deploy.sh.
+# Contrato: o job só chama `make deploy`. Parte 3: helm upgrade --rollback-on-failure do chart genérico
+# (job vermelho e versão anterior restaurada se os pods novos não ficarem prontos).
 .deploy:
-  image: $BASE_REGISTRY/alpine/k8s:1.34.12      # kubectl fixado na versão do cluster
+  image: $BASE_REGISTRY/alpine/k8s:1.34.12      # kubectl + helm 4 (--rollback-on-failure) fixados
   needs: [build]                                # recebe IMAGE_TAG pelo dotenv
   interruptible: false                          # nunca cancelar um deploy no meio
   before_script:

@@ -126,3 +126,4 @@ escondia. Cada uma virou correção no código:
 - **Ponto único**: se a VM de saída cai, nenhum nó puxa imagem nova. Na organização: mirror em HA ou por regional.
 - **Segredos do lab** (CA, senhas do Harbor, token do cofre): gerados no primeiro uso em `.pki/`, fora do git.
 
+- **Kubeconfigs do lab** (`make lab-kubeconfig`): `.kube/deployer.yaml` (Role só no namespace do app) e `.kube/admin.yaml`, 0600, fora do git. Certificado de cliente do k0s, 30 dias, não revogável.

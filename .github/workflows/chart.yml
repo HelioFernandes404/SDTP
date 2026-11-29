@@ -1,0 +1,30 @@
+# CI do chart genérico (Parte 3): roda quando o chart, os values dos serviços ou o ArgoCD mudam.
+#   lint:    helm lint + values.schema.json + kubeconform de cada services/<svc>/<ambiente>, clusters/ e argocd/
+#   version: mudou charts/service/ sem subir a version do Chart.yaml = falha (D17)
+name: chart
+
+on:
+  pull_request:
+    branches: [develop]
+    paths: ["charts/**", "services/**", "clusters/**", "argocd/**", "scripts/chart-*.sh", "mise.toml", ".github/workflows/chart.yml"]
+  push:
+    branches: [develop]
+    paths: ["charts/**", "services/**", "clusters/**", "argocd/**", "scripts/chart-*.sh", "mise.toml", ".github/workflows/chart.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: chart lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # a checagem de versão compara com a develop
+      - uses: jdx/mise-action@v2   # helm, kubectl, kubeconform e yq nas versões do mise.toml
+      - name: Lint (todos os serviços e ambientes)
+        run: make chart-lint
+      - name: Version do chart subiu se o chart mudou
+        if: github.event_name == 'pull_request'
+        run: scripts/chart-version-check.sh "origin/${{ github.base_ref }}"

@@ -1,0 +1,6 @@
+# Ferramentas da Parte 3 com versão fixa (mise install): helm 4 traz --rollback-on-failure.
+[tools]
+helm = "4.3.2"
+kubectl = "1.36.6"
+kubeconform = "0.8.0"
+yq = "4.54.1"   # valida os clusters/*.yaml no chart-lint

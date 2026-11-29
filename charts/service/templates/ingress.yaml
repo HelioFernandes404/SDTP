@@ -1,0 +1,53 @@
+{{- if .Values.ingress.enabled }}
+{{- $name := include "service.fullname" . -}}
+# Certificate explícito (D4b): validade, renovação e issuer ficam visíveis aqui, em vez de escondidos numa
+# annotation do Ingress. O cert-manager grava o Secret <nome>-tls que o Ingress usa.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "service.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "service.tlsSecretName" . }}
+  dnsNames:
+    - {{ .Values.ingress.host }}
+  duration: {{ .Values.ingress.tls.duration }}
+  renewBefore: {{ .Values.ingress.tls.renewBefore }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: {{ .Values.ingress.tls.issuer.kind }}
+    name: {{ .Values.ingress.tls.issuer.name }}
+    group: cert-manager.io
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "service.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host }}
+      secretName: {{ include "service.tlsSecretName" . }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}

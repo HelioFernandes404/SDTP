@@ -9,15 +9,19 @@ Variáveis de ambiente:
   DATA_DIR      onde o contador é gravado (padrão: /data)
   PORT          porta HTTP (padrão: 8080)
 """
+import contextlib
+import fcntl
 import json
 import os
 import signal
 import socket
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DATA_DIR = os.environ.get("DATA_DIR", "/data")
 COUNTER = os.path.join(DATA_DIR, "contador.txt")
+LOCKFILE = os.path.join(DATA_DIR, "contador.lock")
 MESSAGE = os.environ.get("APP_MESSAGE", "Olá")
 TOKEN = os.environ.get("API_TOKEN")
 PORT = int(os.environ.get("PORT", "8080"))
@@ -33,10 +37,24 @@ def ler():
 
 
 def gravar(n):
-    tmp = COUNTER + ".tmp"
-    with open(tmp, "w") as fh:
+    # Temporário único: com um nome fixo, dois processos no mesmo volume gravavam no mesmo .tmp
+    # (valor corrompido) e o os.replace do segundo falhava (FileNotFoundError → 502).
+    fd, tmp = tempfile.mkstemp(dir=DATA_DIR, prefix="contador.", suffix=".tmp")
+    with os.fdopen(fd, "w") as fh:
         fh.write(str(n))
     os.replace(tmp, COUNTER)
+
+
+@contextlib.contextmanager
+def trava():
+    # threading.Lock serializa as threads DESTE processo; flock serializa os processos (réplicas
+    # no mesmo volume). Sem o flock, duas réplicas leem o mesmo n e uma visita se perde.
+    with lock, open(LOCKFILE, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
             ok = os.access(DATA_DIR, os.W_OK)
             return self._json(200 if ok else 503, {"ok": ok})
         if self.path == "/":
-            with lock:
+            with trava():
                 n = ler() + 1
                 gravar(n)
             return self._json(200, {"mensagem": MESSAGE, "visitas": n, "host": socket.gethostname()})
@@ -64,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"erro": "não encontrado"})
         if not TOKEN or self.headers.get("X-Api-Token") != TOKEN:
             return self._json(401, {"erro": "token inválido"})
-        with lock:
+        with trava():
             gravar(0)
         self._json(200, {"visitas": 0})
 
