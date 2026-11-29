@@ -1,0 +1,28 @@
+# make verify-rollout (checagens 8–12, lab)
+# make lab-from-scratch IMAGE_TAG=1.4.3-rc.86.g90e64ad (develop 90e64ad, chart service 0.1.0), 2026-11-29
+# Lab do zero sem intervenção: 13m32s, rc=0; ansible-idempotency: changed=0 em todos os hosts.
+
+[8] restart under load: zero errors, counter survives the new pods
+  ok    106 requests during the rolling restart (maxSurge 1, maxUnavailable 0, preStop 5s), 0 errors
+  ok    all pods replaced; visits 25 → 132 (persistent volume)
+
+[9] token rotation: vault → External Secrets → Reloader → rollout
+  ok    114 requests during the rotation rollout, 0 errors
+  ok    after rotation: old token 401, new token 200 (no manual step, no image change)
+  ok    restart marked by annotation reloader.stakater.com/last-reloaded-from; container spec unchanged
+  ok    original token restored (same flow); right token → 200 (counter reset)
+
+[10] broken deploy: helm rolls back, the old version keeps serving
+  ok    526 requests during the failed deploy and the rollback, 0 errors
+  ok    make deploy failed (job would be red): level=WARN msg="upgrade failed" name=contador error="resource Deployment/contador/contador not ready. status: 
+  ok    image back to ghcr.io/heliofernandes404/contador:1.4.3-rc.86.g90e64ad (Deployment revision 4 → 6)
+  ok    helm history: 1 superseded producao 1.4.3-rc.86.g90e64ad (pipeline) | 2 failed Upgrade "contador" failed: resource Depl | 3 deployed Rollback to 1
+
+[11] NetworkPolicy: only the Ingress controller reaches the app
+  ok    pod in namespace default → http://contador.contador.svc:8080/healthz: Connection refused (blocked, 2 ready endpoints behind the Service)
+  ok    Traefik → app: 200 (checks 2 and 8)
+
+[12] concurrent requests on both replicas: no error, no lost visit
+  ok    400 requests, 16 in parallel over both nodes: all 200; visits 527 → 928 (exactly +401)
+
+verify-rollout: all checks passed
