@@ -1,0 +1,6 @@
+# Corrida entre as 2 réplicas no mesmo volume, ANTES do flock (R1): imagem 1.4.3-rc.63.g4aa09c6
+    380 200
+     20 502
+visitas: 518 -> 858 (esperado 919: 61 incrementos perdidos)
+
+# Depois (1.4.3-rc.86.g90e64ad): ver checagem 12 em parte3-verify-rollout.txt

@@ -1,0 +1,36 @@
+# make verify (checagens 1–7, só leitura, kubeconfig deployer restrito)
+# make lab-from-scratch IMAGE_TAG=1.4.3-rc.86.g90e64ad (develop 90e64ad, chart service 0.1.0), 2026-11-29
+# Lab do zero sem intervenção: 13m32s, rc=0; ansible-idempotency: changed=0 em todos os hosts.
+
+[1] release and Deployment
+  ok    helm release contador: deployed (chart service-0.1.0)
+  ok    Deployment contador: 2/2 ready, image ghcr.io/heliofernandes404/contador:1.4.3-rc.86.g90e64ad
+  ok    pods: contador-6545497fb4-pd79s@desafio-w2 contador-6545497fb4-wdmxg@desafio-w2 
+
+[2] Ingress with TLS (contador.exemplo.local)
+  ok    Certificate contador Ready, expires 2027-02-27T18:34:59Z, issuer platform-ca
+  ok    via node 192.168.150.21: 200, certificate valid for contador.exemplo.local → {"mensagem": "Contador em produção", "visitas": 1, "host": "contador-6545497fb4-wdmxg"}
+  ok    via node 192.168.150.22: 200, certificate valid for contador.exemplo.local → {"mensagem": "Contador em produção", "visitas": 2, "host": "contador-6545497fb4-wdmxg"}
+
+[3] counter increments and both replicas answer
+  ok    visits 3 → 4 (one volume shared by the replicas)
+  ok    20 requests spread over 2 pods: contador-6545497fb4-pd79s contador-6545497fb4-wdmxg 
+
+[4] POST /reset requires the token (without using the real one)
+  ok    without token: 401
+  ok    wrong token: 401
+  ok    Secret holds a 40-byte token (right token → 200 is proven by make verify-rollout, which may change data)
+
+[5] token comes from the vault, mounted as a file
+  ok    Secret contador-secrets created by ExternalSecret/contador from store openbao (last sync 2026-11-29T18:34:58Z)
+  ok    mounted read-only at /run/secrets/api_token; no API_TOKEN in the manifest (the image entrypoint reads the file)
+
+[6] pod hardening, resources and probes
+  ok    non-root uid 10001, read-only root fs, no capabilities, no privilege escalation, no API token in the pod
+  ok    limits 500m/128M (stack), requests 50m/64M
+  ok    startup/readiness /healthz, liveness tcp; rolling update maxSurge 1 / maxUnavailable 0 (start-first)
+
+[7] network isolation declared
+  ok    NetworkPolicy contador: only pods from namespace(s) 'traefik' reach port http (blocking test: make verify-rollout)
+
+verify: all checks passed

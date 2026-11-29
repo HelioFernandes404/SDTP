@@ -236,7 +236,9 @@ make deploy AMBIENTE=homologacao IMAGE_TAG=<tag>   # o contrato da Parte 2, sem 
 | 11 | — | pod em outro namespace não alcança o Service (bloqueado, com endpoints prontos atrás) |
 | 12 | — | 400 requisições, 16 em paralelo nos dois nós: todas 200 e o contador sobe **exatamente** +401 |
 
-As saídas de uma execução do zero entram em `docs/evidencias/` depois do merge, com a imagem corrigida (R1) publicada pelo pipeline.
+Saída de uma execução do zero (`make lab-from-scratch`, 13m32s, imagem `1.4.3-rc.86.g90e64ad` publicada pelo pipeline):
+[verify](docs/evidencias/parte3-verify.txt), [verify-rollout](docs/evidencias/parte3-verify-rollout.txt) e a
+[corrida antes do flock](docs/evidencias/parte3-concorrencia-antes.txt) (R1).
 
 ### Da stack para o Kubernetes
 
