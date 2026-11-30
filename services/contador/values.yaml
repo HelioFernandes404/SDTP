@@ -46,7 +46,7 @@ probes:
     timeoutSeconds: 3
     failureThreshold: 3
 
-# volumes: contador_dados. RWO: as 2 réplicas ficam no nó do volume (D3, risco no README).
+# volumes: contador_dados. RWO: as 2 réplicas ficam no nó do volume (Longhorn RWX para escalar: README, "O que ficou de fora").
 persistence:
   enabled: true
   size: 1Gi
