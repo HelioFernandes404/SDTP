@@ -101,6 +101,20 @@ Testado nas VMs: [segunda aplicação sem mudanças](docs/evidencias/parte4-lab-
 
 No CI, o Ansible passa por lint e pelo Molecule em contêiner, com teste de idempotência, nas roles que podem trancar alguém fora (`deploy_user` e `ssh`). O k0s, o sysctl e os módulos do kernel só foram testados nas VMs.
 
+## Mudanças no app
+
+O enunciado permite alterar o `app.py` com justificativa. Mudei duas coisas e mantive o resto, inclusive rotas e respostas. O `docker-stack.yml` ficou como veio, como referência do que foi migrado.
+
+| Mudança | Por quê | Como verifiquei | Alternativa descartada |
+|---|---|---|---|
+| Handler de `SIGTERM` que levanta `SystemExit` | Como PID 1 no contêiner, o Python ignora o `SIGTERM`. Cada parada esperava o `SIGKILL`: 10 s no Docker e 30 s no Kubernetes, em todo deploy. O `SystemExit` interrompe o `serve_forever()`; chamar `shutdown()` dentro do handler travaria. | `make image-test`: o `docker stop` termina em menos de 2 s, com código 0. | `STOPSIGNAL SIGINT`, que depende de o runtime respeitar o sinal da imagem; `tini`, um pacote a mais para um app sem processos filhos. |
+| `flock` entre processos e um temporário único por gravação | Com duas réplicas no mesmo volume, o `threading.Lock` só serializava as threads de um processo: duas réplicas liam o mesmo valor e uma visita se perdia. O `.tmp` de nome fixo era disputado, e o `os.replace` de uma réplica falhava (502). | [Antes](docs/evidencias/parte3-concorrencia-antes.txt): 20 respostas 502 e 61 visitas perdidas em 400 requisições. [Depois](docs/evidencias/parte3-verify-rollout.txt) (checagem 12): 400 respostas 200, sem perder visitas. | Só documentar o risco; uma réplica só (perde HA, e o `start-first` ainda põe dois pods no volume durante o deploy); Longhorn RWX, que tira o pino do nó mas não resolve a corrida. |
+
+Não precisou mudar no app:
+
+- **Healthcheck:** a stack aponta para `/health`, que responde 404. Em vez de criar a rota, as probes usam o `/healthz` que o app já tinha.
+- **Token:** o app continua lendo `API_TOKEN` do ambiente. Quem lê `/run/secrets/api_token` é o [entrypoint](docker/entrypoint.sh), que depois chama o Python com `exec`, para ele ser o PID 1 e receber o sinal direto.
+
 ## O que ficou de fora
 
 - **Escalar o volume com Longhorn RWX.** Com Longhorn, as réplicas iriam para nós diferentes, o volume sobreviveria à perda de um worker e daria para usar PDB, `drain` normal e HPA. No chart, a mudança fica no values (`storageClass: longhorn`, `accessMode: ReadWriteMany`); o Longhorn entraria pela plataforma, com `open-iscsi`/`nfs-common` nos nós pela Parte 4. O `flock` continua necessário: o RWX tira o pino do nó, não resolve a corrida, e eu testaria o `flock` sobre o NFS dele antes de migrar. Ficou fora por memória: os workers do lab têm 2 GiB e o Longhorn pede cerca de 500–700 MiB por nó.
