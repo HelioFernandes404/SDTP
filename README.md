@@ -64,6 +64,18 @@ make verify                            # verifica HTTPS, réplicas e token; os G
 make verify-rollout                    # só no lab: gira o token, zera o contador e força um rollback
 ```
 
+### Decisões da Parte 3
+
+- **Chart genérico em vez de um chart do contador ou de Kustomize.** Com centenas de serviços, o template é escrito uma vez e cada serviço é uma pasta de values. O Helm também traz histórico e rollback. O custo é que um erro no template atinge todos (ver Riscos).
+- **Uma pasta por ambiente e `enabled` obrigatório.** Os defaults do chart já são seguros: não-root, rootfs só leitura, probes, resources e nenhum token da API no pod. `ingress`, `persistence`, `externalSecret` e `networkPolicy` não têm valor padrão, e o schema obriga cada serviço a declarar. Lendo só o values dá para saber tudo o que o serviço usa.
+- **Regras específicas sem fork do chart.** Um serviço que precisa de algo a mais usa `command`/`args`, `initContainers`, `sidecars`, `extraVolumes` ou `extraObjects`. Sidecars e initContainers herdam o securityContext padrão. `extraObjects` aceita só alguns tipos, nunca Secret, e só no namespace da release. Quando três ou mais serviços precisam da mesma coisa, ela vira chave oficial do chart. Um [serviço fictício](charts/service/ci/escape-values.yaml) exercita todas essas opções no CI.
+- **Versão própria do chart.** O chart serve todos os serviços, então não acompanha a versão do app. Ele usa a tag `chart-vX.Y.Z` (`make chart-release`), e o CI falha se o chart mudar sem subir a versão. Assim, atualizar o chart vira canário: um cluster e um serviço de cada vez.
+- **External Secrets + Reloader**, em vez de Secret criado no pipeline ou Sealed Secrets. Girar o token no cofre reinicia os pods sem passo manual, e o chart só conhece o nome da chave. Uso o Reloader em `reloadStrategy: annotations`: no modo padrão ele grava uma variável no contêiner, que um Argo CD com `selfHeal` desfaria a cada rotação.
+- **`--rollback-on-failure` em vez de só falhar o job.** Sem ele, o cluster ficaria na revisão quebrada. O contrato `make deploy AMBIENTE= IMAGE_TAG=` da Parte 2 não mudou: só o corpo do `scripts/deploy.sh`.
+- **Privilégio mínimo no deploy.** Namespace, ResourceQuota, LimitRange e RBAC ficam com a plataforma (Ansible). O deploy usa um kubeconfig com Role só no namespace `contador`, o mesmo privilégio que o CI teria; o admin fica só para o `verify-rollout`. Se o chart tentar criar algo fora do namespace, o deploy falha no lab.
+- **Camada por cluster.** [`clusters/<id>.yaml`](clusters/) diz o que roda em cada cluster e com qual versão do chart. O id segue `<org>-<ambiente>-<regional>-<seq>`. Os mesmos identificadores iriam como labels externos nas métricas, para os alertas agruparem por cluster e regional. Hoje o `make deploy` não lê esses arquivos; o CI só os valida.
+- **Argo CD só como exemplo.** O [ApplicationSet](argocd/) cruza clusters e serviços; o CI valida, mas não está aplicado, para o contador não ter dois donos (o pipeline e o Argo CD). Em produção seriam três repositórios: app (código e imagem), charts e gitops (values e clusters). O CI de homologação gravaria a tag no gitops. Em produção, abriria um PR com CODEOWNERS como aprovação, e o CI do app ficaria sem credencial de cluster.
+
 ## Parte 4 — Ansible
 
 O [playbook](ansible/playbooks/prepare_nodes.yml) cria `deployer` com chave SSH e sudo. Antes de bloquear senha e root, abre uma **nova conexão** e testa `sudo -n` com a chave. Em seguida prepara módulos do kernel, sysctl e swap e instala o k0s por binário com checksum fixo. O containerd vem com o k0s.
@@ -87,14 +99,33 @@ make ansible-idempotency               # reaplica; exige changed=0, failed=0 e u
 
 Testado nas VMs: [segunda aplicação sem mudanças](docs/evidencias/parte4-lab-from-scratch.txt) e configuração efetiva do SSH [antes](docs/evidencias/parte4-sshd-antes.txt) e [depois](docs/evidencias/parte4-sshd-depois.txt). Para repetir a execução completa das Partes 3 e 4, `make lab-from-scratch IMAGE_TAG=1.4.3-rc.86.g90e64ad` **apaga as VMs do lab** e as recria.
 
-## Riscos e o que ficou de fora
+No CI, o Ansible passa por lint e pelo Molecule em contêiner, com teste de idempotência, nas roles que podem trancar alguém fora (`deploy_user` e `ssh`). O k0s, o sysctl e os módulos do kernel só foram testados nas VMs.
 
-- **Estado em disco:** antes de migrar cada serviço, verificaria se há dados divergentes nos nós do Swarm e qual cópia preservar. Para o contador sobreviver à perda de um worker, testaria armazenamento replicado RWX (incluindo `flock` entre nós) ou moveria o estado para um banco.
+## O que ficou de fora
+
+- **Escalar o volume com Longhorn RWX.** Com Longhorn, as réplicas iriam para nós diferentes, o volume sobreviveria à perda de um worker e daria para usar PDB, `drain` normal e HPA. No chart, a mudança fica no values (`storageClass: longhorn`, `accessMode: ReadWriteMany`); o Longhorn entraria pela plataforma, com `open-iscsi`/`nfs-common` nos nós pela Parte 4. O `flock` continua necessário: o RWX tira o pino do nó, não resolve a corrida, e eu testaria o `flock` sobre o NFS dele antes de migrar. Ficou fora por memória: os workers do lab têm 2 GiB e o Longhorn pede cerca de 500–700 MiB por nó.
+- **Egress na NetworkPolicy:** o contador não chama nada, mas fechar a saída exige liberar DNS e cada dependência, serviço a serviço.
+- **Promoção por digest:** o pipeline da tag reconstrói a imagem. Promoveria o digest que passou em homologação.
+- **HA do controller:** um controller só no lab. Em produção seriam três controllers com balanceador na API.
+- **Redirect HTTP → HTTPS** como middleware do Traefik na plataforma, **Gateway API** no lugar do Ingress e um VIP ou balanceador na frente dos workers.
+
+## Riscos
+
+- **Estado em disco:** todo serviço que grava em volume local no Swarm tem um estado por nó. Antes de migrar cada um, verificaria se há dados divergentes nos nós e qual cópia preservar.
+- **Healthcheck errado escondido:** o `/health` da stack dava 404 e o Swarm convivia com isso. No Kubernetes a readiness tira o pod do ar, então as probes de cada serviço precisam ser conferidas antes.
 - **Rede restrita:** um mirror sem a imagem ou um domínio ausente na allowlist pode travar vários deploys. O lab [registrou o bloqueio no proxy](bootstrap/README.md#o-que-o-lab-pegou). Validaria imagens, charts e redirecionamentos na rede de homologação antes de cada lote.
 - **Chart compartilhado:** um erro no template pode afetar vários serviços. O CI valida todos os values; em produção, atualizaria a versão do chart por serviço, começando pelo canário.
-- **Promoção:** o pipeline da tag reconstrói a imagem. Com mais tempo, promoveria o digest que passou em homologação. O [exemplo de Argo CD](argocd/) não foi aplicado; hoje quem implanta é o Helm chamado pelo pipeline.
-- **Limites do lab:** há um único controller e o OpenBao roda em modo dev. Em produção, usaria controllers com quórum e um cofre persistente com autenticação Kubernetes. O chart continuaria recebendo apenas o nome da chave.
+- **Rotação de segredo fora do Helm:** o restart do Reloader não tem rollback. Se o token novo quebrar o app, os pods antigos seguem atendendo (`maxUnavailable: 0`), e o alarme é o `progressDeadlineSeconds`.
+- **Limites do lab:** o OpenBao roda em modo dev, e o certificado de cliente do k0s não pode ser revogado, só expirar. Em produção, usaria um cofre persistente com autenticação Kubernetes, OIDC para pessoas e o CI sem credencial de cluster. O chart continuaria recebendo apenas o nome da chave.
 
 ## Uso de IA
 
-Usei Claude Code (Opus) para escrever e testar a imagem, os pipelines, o chart, as roles e o lab. O Codex revisou os planos. Na imagem, rejeitei a sugestão de subir sem token. No Ansible, mantive o teste de login por uma segunda conexão antes de endurecer o SSH. Na migração, minha primeira ideia era trocar o storage por Longhorn; o teste mostrou por que ainda era preciso corrigir a concorrência no app. Usei OpenCode para condensar este README e conferir os comandos contra o repositório.
+Usei Claude Code (Opus) para escrever e testar a imagem, os pipelines, o chart, as roles e o lab. O Codex revisou os planos. Usei OpenCode para condensar este README e conferir os comandos contra o repositório. Cada trade-off foi escolha minha, antes do código.
+
+O que rejeitei ou corrigi:
+
+- **Imagem:** rejeitei a sugestão de subir sem token e avisar; a imagem falha sem o arquivo. Troquei o `STOPSIGNAL` sugerido por um handler de `SIGTERM` no app. A IA afirmou que o `docker inspect` mostrava o token, o que não acontece.
+- **Parte 3:** o plano tinha um chart só do contador; o chart genérico foi pedido meu, pensando nas centenas de serviços. O primeiro exemplo do Argo CD lia os values de produção da `develop`: um merge iria para produção sem tag nem revisor. A resposta com repositórios separados foi minha. Também levei ResourceQuota e LimitRange para a plataforma, que a IA tinha deixado de fora.
+- **Revisão antes do PR:** um code review apontou 15 problemas, todos corrigidos. Os mais sérios foram uma NetworkPolicy com `allowFrom: []` que liberava qualquer origem, o `make verify` zerando o contador com o token real e checagens que passavam pelo motivo errado. As primeiras evidências eram da imagem anterior à correção; refiz com a imagem publicada.
+- **Storage:** minha primeira ideia para a corrida era ir direto ao Longhorn. Entendi que o RWX não resolve a concorrência, escolhi o `flock` no app e deixei o Longhorn como caminho de escala.
+- **Ansible:** mantive o teste de login por uma segunda conexão antes de endurecer o SSH e exigi uma execução do lab do zero, sem intervenção, que achou mais 4 falhas.
